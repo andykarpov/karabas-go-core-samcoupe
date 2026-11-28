@@ -688,7 +688,7 @@ always @(posedge clk_sys) begin
 		else if(~old_mounted & img_mounted[1]) {fdd2_ready, fdd2_wp} <= {1'b1, img_readonly};
 end
 
-wd1793 #(1) fdd2
+wd1793 #(1, 0) fdd2 // karabas: EDSK=0 (MGT / IMG only): EDSK costs ~2600 LUT + 7 RAMB16 per drive (user 2026-11-28)
 (
 	.clk_sys(clk_sys),
 	.ce(cpu_n),

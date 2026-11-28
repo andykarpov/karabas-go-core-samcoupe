@@ -69,3 +69,5 @@ src/sim/build/
 src/xst_*/
 src/measure/xst_*.log
 src/*.ngc
+src/measure/
+src/xst_run.log

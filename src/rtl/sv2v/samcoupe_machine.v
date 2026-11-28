@@ -2583,7 +2583,10 @@ module samcoupe_machine (
 		else if (~old_mounted & img_mounted[1])
 			{fdd2_ready, fdd2_wp} <= {1'b1, img_readonly};
 	end
-	wd1793 #(.RWMODE(1)) fdd2(
+	wd1793 #(
+		.RWMODE(1),
+		.EDSK(0)
+	) fdd2(
 		.clk_sys(clk_sys),
 		.ce(cpu_n),
 		.reset(reset),
