@@ -28,7 +28,7 @@
 
  Soft switches (the "index" of the items of core.json):
    0 Disk layout (MGT / +D IMG)   1 CPU speed (Normal / 6 / 9.6 / 12 / 24 MHz)   2 ZX speed (Emulated /
-   Full / Real)   3 External RAM (On / Off)   4 Tape monitor (Off / In / Out / Both)   5 Reset (F12)
+   Full / Real)   3 External RAM (Off / On)   4 Tape monitor (Off / In / Out / Both)   5 Reset (F12)
 */
 
 module karabas_minig_top (
@@ -119,8 +119,10 @@ module karabas_minig_top (
 // the de window of the doubled picture (samcoupe_video_out: clk_pix clocks from the rising edge of the
 // hsync of the ASIC, output lines from the line after its vsync). The ASIC shows 328 pixels of 6 MHz
 // (hc 100..427 of 384, hsync from hc 51): 656 clocks from clock 98; the window cuts 8 pixels a side.
+// On the board (26112901, H_DE_X 114) the left border was 8 clocks thinner than the right (56 / 72 of the
+// window): the window starts 8 clocks earlier (the left border = paper start - H_DE_X): 64 / 64.
 // Lines: vblank 226..273, vsync 240: 264 picture lines from output line 2 * 33, in the middle of 576.
-localparam H_DE_X = 114;
+localparam H_DE_X = 106;
 localparam H_DE_W = 640;
 localparam V_DE_Y = 42;
 localparam V_DE_H = 576;
@@ -283,7 +285,7 @@ assign SD_CLK = mcu_sck_ibufg;
 wire       sw_layout = sw[0*8];
 wire [2:0] sw_cpu_speed = (sw[1*8 +: 3] > 3'd4) ? 3'd0 : sw[1*8 +: 3];
 wire [1:0] sw_zx_speed = (sw[2*8 +: 2] > 2'd2) ? 2'd0 : sw[2*8 +: 2];
-wire       sw_ext_off = sw[3*8];
+wire       sw_ext_off = ~sw[3*8];   // the item is Off / On (a two-value item shows as a check box: on = 1)
 wire [1:0] tape_mon = sw[4*8 +: 2];
 wire       sw_reset = sw[5*8];
 
@@ -426,6 +428,7 @@ assign TAPE_OUT = tape_out;
 samcoupe_sd_sdc disks (
 	.clk(clk_bus),
 	.reset(areset_bus),
+	.hold(core_reset),
 	.sd_lba1(sd_lba1),
 	.sd_lba2(sd_lba2),
 	.sd_rd(sd_rd),

@@ -1,7 +1,7 @@
 {
     "id": "samcoupe",
     "name": "SAM Coupe",
-    "build": "26112901",
+    "build": "26112903",
     "visible": true,
     "type": "osd",
     "order": 46,
@@ -11,7 +11,7 @@
     "boards": {
         "minig": {
             "link": 2,
-            "build": "26112901",
+            "build": "26112903",
             "bitstream": "karabas_minig.bin"
         }
     },
@@ -74,10 +74,10 @@
             "type": "S",
             "name": "Ext. RAM",
             "options": [
-                "On",
-                "Off"
+                "Off",
+                "On"
             ],
-            "default": 0,
+            "default": 1,
             "index": 3
         },
         {

@@ -18,10 +18,14 @@
    sector RAM of wd1793 a clock later and is registered here once more;
  - mount: sdc_img_mounted[n] (one clock, sdc_img_size, img_wp[n]) = img_mounted[n] with img_size and
    img_readonly (one img_size for both drives: it is taken by the drive at its mount, as MiSTer).
+   A mount while hold (the reset of the machine: the firmware mounts the saved images when the core
+   starts, the machine is still in its start reset then and its cold reset drops the drive ready) is kept
+   and given after hold, one drive at a time with a gap (the drives share img_size).
 */
 module samcoupe_sd_sdc (
 	input wire clk,
 	input wire reset,
+	input wire hold,              // the machine is in reset: keep the mounts until it ends
 
 	// the machine (MiSTer hps_io side)
 	input wire [31:0] sd_lba1,
@@ -86,15 +90,42 @@ assign sd_buff_wr = sdc_byte_in_strobe && act != 2'b00;
 always @(posedge clk)
 	sdc_byte_out_data <= act[1] ? sd_buff_din2 : sd_buff_din1;
 
+// the mounts: kept per drive (size, write protect), given when the machine is out of reset
+reg [1:0] pend = 2'b00;
+reg [19:0] p_size0 = 20'd0, p_size1 = 20'd0;
+reg p_wp0 = 1'b0, p_wp1 = 1'b0;
+reg [4:0] gap = 5'd0;          // clocks after hold or after a mount before the next one
+wire [19:0] new_size = (sdc_img_size[63:20] != 44'd0) ? 20'hFFFFF : sdc_img_size[19:0];
+
 always @(posedge clk) begin
-	img_mounted <= sdc_img_mounted[1:0];
+	img_mounted <= 2'b00;
 	if (sdc_img_mounted[0]) begin
-		img_size <= (sdc_img_size[63:20] != 44'd0) ? 20'hFFFFF : sdc_img_size[19:0];
-		img_readonly <= img_wp[0];
+		pend[0] <= 1'b1;
+		p_size0 <= new_size;
+		p_wp0 <= img_wp[0];
 	end
-	else if (sdc_img_mounted[1]) begin
-		img_size <= (sdc_img_size[63:20] != 44'd0) ? 20'hFFFFF : sdc_img_size[19:0];
-		img_readonly <= img_wp[1];
+	if (sdc_img_mounted[1]) begin
+		pend[1] <= 1'b1;
+		p_size1 <= new_size;
+		p_wp1 <= img_wp[1];
+	end
+	if (hold)
+		gap <= 5'd31;
+	else if (gap != 5'd0)
+		gap <= gap - 5'd1;
+	else if (pend[0] && !sdc_img_mounted[0]) begin
+		img_mounted <= 2'b01;
+		img_size <= p_size0;
+		img_readonly <= p_wp0;
+		pend[0] <= 1'b0;
+		gap <= 5'd31;
+	end
+	else if (pend[1] && !sdc_img_mounted[1]) begin
+		img_mounted <= 2'b10;
+		img_size <= p_size1;
+		img_readonly <= p_wp1;
+		pend[1] <= 1'b0;
+		gap <= 5'd31;
 	end
 end
 
