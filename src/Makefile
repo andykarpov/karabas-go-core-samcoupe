@@ -1,5 +1,5 @@
 # SAM Coupé core for Karabas Go / Mini / Mini G (ISE 14.7, XST).
-#   make samcoupe-xst      the machine alone (samcoupe_machine, -iobuf NO): size / Fmax
+#   make samcoupe-xst      the core alone (samcoupe_core = machine + SID, -iobuf NO): size / Fmax
 #   make samcoupe-report   LUT / FF / RAMB16 / DSP48 / Fmax of samcoupe.syr
 # rtl/sv2v/ comes from tools/sv2v.sh (run it after a change of the SystemVerilog sources).
 ISE_SETTINGS ?= /opt/Xilinx/14.7/ISE_DS/settings64.sh

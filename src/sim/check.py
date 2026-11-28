@@ -3,7 +3,8 @@
    check.py mode4 FRAME.ppm
    check.py mode3 FRAME.ppm
    check.py io SIM_OUTPUT WAV
-   check.py fdc SIM_OUTPUT"""
+   check.py fdc SIM_OUTPUT
+   check.py sid SIM_OUTPUT WAV"""
 import sys
 
 def ppm(path):
@@ -83,4 +84,24 @@ def fdc(out):
             if d[base + off] != want: fail('%04x: %s, want track %d side %d sector %d %s' % (base + off, d[base + off], t, s, n, want))
     print('PASS fdc: restore, read T0/S0/1, seek 2, read T2/S1/5 (MGT through sd_*), status 00')
 
-{'mode4': mode4, 'mode3': mode3, 'io': io, 'fdc': fdc}[sys.argv[1]](*sys.argv[2:])
+def sid(out, wav):
+    import struct
+    dump = [l for l in open(out) if l.startswith('dump 07000:')][-1].split()[2:]
+    if int(dump[0], 16) != 0x5A: fail('DONE = %s' % dump[0])
+    d = open(wav, 'rb').read()[44:]
+    s = list(struct.unpack('<%dh' % (len(d) // 2), d))
+    a = s[-2400:]
+    # the machine's softmuter fades the SID in: out = in - att, att falls 1 per us (/8 in the 16-bit audio)
+    k = 1e6 / 48000 / 8
+    a = [x - k * i for i, x in enumerate(a)]
+    m = sum(a) / len(a); a = [x - m for x in a]
+    if max(a) - min(a) < 1000: fail('SID level p-p %.0f' % (max(a) - min(a)))
+    f = lambda L: sum(a[i] * a[i + L] for i in range(len(a) - L))
+    best = max(range(30, 70), key=f)
+    y0, y1, y2 = f(best - 1), f(best), f(best + 1)
+    per = best + 0.5 * (y0 - y2) / (y0 - 2 * y1 + y2)
+    hz = 48000 / per
+    if abs(hz - 1000.0) > 5: fail('SID tone %.1f Hz, want 1000.0' % hz)
+    print('PASS sid: voice 1 triangle %.1f Hz (want 1000.0), p-p %.0f' % (hz, max(a) - min(a)))
+
+{'mode4': mode4, 'mode3': mode3, 'io': io, 'fdc': fdc, 'sid': sid}[sys.argv[1]](*sys.argv[2:])

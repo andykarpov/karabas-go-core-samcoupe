@@ -42,8 +42,8 @@ use IEEE.numeric_std.all;
 
 entity sid6581 is
 	port (
-		clk_1MHz		: in std_logic;		-- main SID clock signal
-		clk_DAC			: in std_logic;		-- DAC clock signal, must be as high as possible for the best results
+		clk_1MHz		: in std_logic;		-- karabas: the system clock (registers at its rate, the voices / filter on ce)
+		ce				: in std_logic;		-- karabas: 1 MHz clock enable
 		reset			: in std_logic;		-- high active signal (reset when reset = '1')
 		cs				: in std_logic;		-- "chip select", when this signal is '1' this model can be accessed
 		we				: in std_logic;		-- when '1' this model can be written to, otherwise access is considered as read
@@ -54,7 +54,8 @@ entity sid6581 is
 
 		--pot_x			: inout std_logic;	-- paddle input-X
 		--pot_y			: inout std_logic;	-- paddle input-Y
-		audio_out		: out std_logic 	-- this line holds the audio-signal in PWM format
+		audio_data		: out std_logic_vector(17 downto 0);	-- karabas: the signed sample (was the PWM audio_out of SDadc)
+		active			: out std_logic		-- karabas: volume not 0 (for the fade of the machine)
 	);
 end sid6581;
 
@@ -140,6 +141,7 @@ alias		LP      : std_logic is Filter_Mode_Vol(4);
 begin
 	biquadfilter: entity work.filter
     port map ( clk  => clk_1MHz,                      --clk
+           ce       => ce,                            -- karabas
            reset    => reset,                         --reset, active high                          
  		   RES      => Filter_Res_Filt(7 downto 4),   --Filter resonance control
  		   FC       => fcut,                            --frequency cut off
@@ -148,13 +150,9 @@ begin
            BPo      => BPF,    --filter out 2-comp
            HPo      => HPF);   --filter out 2-comp
 
-	digital_to_analog: entity work.SDadc
-		port map(
-			clk 			=> clk_DAC,
-			reset			=> reset,
-			data			=> vvolume(vvolume'high-2 downto vvolume'high-17),
-			dac 			=> audio_out
-		);
+	-- karabas: no SDadc (PWM DAC); the sample goes out, the board mixes it
+	audio_data <= vvolume(19 downto 2);
+	active <= Filter_Mode_Vol(3) or Filter_Mode_Vol(2) or Filter_Mode_Vol(1) or Filter_Mode_Vol(0);
 	
 --	digital_to_analog: pwm_sddac
 --		port map(
@@ -183,6 +181,7 @@ begin
 	sid_voice_1: entity work.sid_voice
 		port map(
 			clk_1MHz		=> clk_1MHz,
+			ce				=> ce, -- karabas
 			reset			=> reset,
 			Freq_lo			=> Voice_1_Freq_lo,
 			Freq_hi			=> Voice_1_Freq_hi,
@@ -201,6 +200,7 @@ begin
 	sid_voice_2: entity work.sid_voice
 		port map(
 			clk_1MHz		=> clk_1MHz,
+			ce				=> ce, -- karabas
 			reset			=> reset,
 			Freq_lo			=> Voice_2_Freq_lo,
 			Freq_hi			=> Voice_2_Freq_hi,
@@ -219,6 +219,7 @@ begin
 	sid_voice_3: entity work.sid_voice
 		port map(
 			clk_1MHz		=> clk_1MHz,
+			ce				=> ce, -- karabas
 			reset			=> reset,
 			Freq_lo			=> Voice_3_Freq_lo,
 			Freq_hi			=> Voice_3_Freq_hi,

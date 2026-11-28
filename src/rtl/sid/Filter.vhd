@@ -19,7 +19,8 @@ generic (isize :integer := 26;  --integrator bit size
          maxres :integer := 4;  --Max resonance (higher number increase resonance)
          smooth :integer := 5); --FC smoothing filter
 
-    Port ( clk      : in std_logic;                         --clk
+    Port ( clk      : in std_logic;                         --clk (karabas: the system clock)
+           ce       : in std_logic := '1';                  -- karabas: 1 MHz clock enable
            reset    : in std_logic;                         --reset, active high                          
  		   RES      : in std_logic_vector(3 downto 0);      --Filter resonance control
  		   FC       : in std_logic_vector(10 downto 0);     --frequency cut off
@@ -56,7 +57,7 @@ begin
     if reset = '1' then 
         fsum  <= (others => '0');
         rsum  <= (others => '0');
-    elsif rising_edge(clk) then 
+    elsif rising_edge(clk) and ce = '1' then -- karabas: + ce 
         fsum <= fsum - fsum(fsum'high downto fsum'high-10) + FC;
         rsum <= rsum - rsum(rsum'high downto rsum'high-3) + RES;
 	end if;
@@ -79,7 +80,7 @@ begin
         HPnd <= (others => '0');
         HPo  <= (others => '0');
 
-    elsif rising_edge(clk) then 
+    elsif rising_edge(clk) and ce = '1' then -- karabas: + ce 
         int1 <= int1 - HP;
         int2 <= int2 - SXT(BP(BP'high downto dpoint+maxco), int2'length);
 

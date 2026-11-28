@@ -1,5 +1,5 @@
-// Verilator harness of samcoupe_machine (clk_sys 96 MHz).
-//   Vsamcoupe_machine [--frames N] [--ppm PREFIX] [--key CODE@FRAME[:LEN]]... [--ext] [--speed S]
+// Verilator harness of samcoupe_core (machine + SID) (clk_sys 96 MHz).
+//   Vsamcoupe_core [--frames N] [--ppm PREFIX] [--key CODE@FRAME[:LEN]]... [--ext] [--speed S]
 //                     [--disk1 FILE] [--wav FILE] [--dump ADDR:LEN@FRAME]
 //                     [--save FILE@FRAME] [--restore FILE] [--rom FILE]
 // --rom loads a test ROM (up to 32 KB) through bios_wr while the reset is held, instead of ROM 3.0.
@@ -10,7 +10,7 @@
 // a frame per vs rise; each frame prints its CRC, --ppm writes PREFIX_NNN.ppm.
 // Keys: PS/2 set 2 codes in the MiSTer ps2_key format (bit 10 toggles per event, bit 9 = pressed,
 // bit 8 = E0 prefix): CODE is hex, E0xx for extended keys; held LEN frames (default 3).
-#include "Vsamcoupe_machine.h"
+#include "Vsamcoupe_core.h"
 #include "verilated.h"
 #include "verilated_save.h"
 #include <cstdio>
@@ -80,11 +80,11 @@ int main(int argc, char **argv) {
 	unsigned sd_reads = 0, sd_writes = 0;
 
 	Verilated::commandArgs(argc, argv);
-	auto *m = new Vsamcoupe_machine;
+	auto *m = new Vsamcoupe_core;
 	m->opt_cpu_speed = speed; m->opt_zx_speed = 0; m->opt_ext_off = ext_off;
 	m->joystick_0 = 0; m->joystick_1 = 0; m->ps2_mouse = 0; m->ps2_key = 0;
 	m->mem_ready = 1; m->reset_in = 1; m->tape_in = 0;
-	m->img_mounted = 0; m->sd_ack = 0; m->sid_sample = 0; m->sid_active = 0;
+	m->img_mounted = 0; m->sd_ack = 0;
 
 	const int W = 1024, H = 320;
 	std::vector<uint8_t> fb(W * H * 3);

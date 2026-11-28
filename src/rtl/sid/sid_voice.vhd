@@ -18,7 +18,8 @@ use IEEE.numeric_std.all;
 
 entity sid_voice is
 	port (
-		clk_1MHz		: in	std_logic;						-- this line drives the oscilator
+		clk_1MHz		: in	std_logic;						-- karabas: the system clock (the name kept)
+		ce				: in	std_logic := '1';				-- karabas: 1 MHz clock enable
 		reset			: in	std_logic;						-- active high signal (i.e. registers are reset when reset=1)
 		Freq_lo			: in	std_logic_vector(7 downto 0);	-- low-byte of frequency register 
 		Freq_hi			: in	std_logic_vector(7 downto 0);	-- high-byte of frequency register 
@@ -129,7 +130,7 @@ voice					<= signal_vol(signal_vol'high-1 downto signal_vol'high-12);
 -- NTSC: x = f * (14*2^24)/14318182   (0 - 3995 Hz)
 PhaseAcc:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		PA_MSB_in_prev <= PA_MSB_in;
 		-- the reset and test signal can stop the oscillator,
 		-- stopping the oscillator is very useful when you want to play "samples"
@@ -182,7 +183,7 @@ noise <= LFSR(22) & LFSR(20) & LFSR(16) & LFSR(13) & LFSR(11) & LFSR(7) & LFSR(4
 
 Snd_noise:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		-- the test signal can stop the oscillator,
 		-- stopping the oscillator is very useful when you want to play "samples"
 		if ((reset = '1') or (test = '1')) then
@@ -213,7 +214,7 @@ end process;
 -- Added approximations of mixed waveforms //Walter
 Snd_select:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		case Control(7 downto 4) is
             when x"0" => signal_mux <= (others => '0');
             when x"1" => signal_mux <= triangle;
@@ -240,7 +241,7 @@ end process;
 -- of the Envelope Generator, but the result is the same)."
 Envelope_multiplier:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 			 --calculate the resulting volume (due to the envelope generator) of the
 			 --voice, signal_mux(12bit) * env_counter(8bit), so the result will
 			 --require 20 bits !!
@@ -268,7 +269,7 @@ Envelope_SM_advance: process (reset, clk_1MHz)
 begin
 	if (reset = '1') then
 		cur_state <= idle;
-	elsif rising_edge(clk_1MHz) then
+	elsif (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		cur_state <= next_state;
 	end if;
 end process;
@@ -416,7 +417,7 @@ end process;
 -- 8 bit up/down env_counter
 Envelope_counter:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		if ((reset = '1') or (env_cnt_clear = '1')) then
 			env_counter <= (others => '0');		
 		elsif (env_count_hold_A = '1') or (env_count_hold_B = '1') then
@@ -447,7 +448,7 @@ end process;
 -- seem strange)!"
 prog_freq_div:process(clk_1MHz)
 begin
-	if rising_edge(clk_1MHz) then
+	if (rising_edge(clk_1MHz) and ce = '1') then -- karabas: + ce
 		if (reset = '1') or (divider_rst = '1') then
 			env_count_hold_A <= '1';			
 			divider_counter	<= 0;
