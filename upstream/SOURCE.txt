@@ -1,0 +1,11 @@
+https://github.com/MiSTer-devel/SAM-Coupe_MiSTer (Sorgelig, GPL-2)
+commit 9888045 2026-06-03
+
+src/rtl/samcoupe/: rtl/T80/, keyboard.sv, mouse.v, saa1099.sv, video.sv, wd1793.sv, bios.mif
+of that commit, unchanged in the import commit (later edits marked "karabas:").
+bios.mif = SAM ROM 3.0 (== simonowen/samrom roms/ROM30, md5 1bc4fa10a9bb05a036e854fa60d151d9;
+the binaries are distributed with the permission of the ROM author, Dr Andy Wright).
+Left out: rtl/sid/ (Gideon Zweijtzer's SID: no use in other projects without his written
+permission), rtl/sdram.sv, rtl/pll*, sys/, the Quartus files.
+upstream/samcoupe/: the MiSTer top SAMCoupe.sv (the machine lives there), SAMCoupe.sdc,
+sdram.sv, README.md: a reference, not built.
