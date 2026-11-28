@@ -49,7 +49,7 @@ module samcoupe_machine
 
 	// disks
 	input   [1:0] img_mounted,
-	input  [19:0] img_size,
+	input  [39:0] img_size,    // karabas: { drive 2, drive 1 } (wd1793 compares its scan with it live)
 	input         img_readonly,
 	input         img_layout,    // karabas: was ioctl_index[7:6] == 2 (.IMG = Side-Track-Sector)
 	output [31:0] sd_lba1,
@@ -66,6 +66,7 @@ module samcoupe_machine
 
 	// video
 	output        ce_pix,
+	output        ce_12,         // karabas: ce_6mp | ce_6mn: every pixel of a 384-pixel line twice, of a 768 one once
 	output  [7:0] vga_r,
 	output  [7:0] vga_g,
 	output  [7:0] vga_b,
@@ -106,6 +107,7 @@ reg  cpu_p;
 reg  cpu_n;
 
 wire ce_cpu_p = cpu_en & cpu_p;
+assign ce_12 = ce_6mp | ce_6mn; // karabas
 wire ce_cpu_n = cpu_en & cpu_n;
 
 reg [2:0] req_speed, cpu_speed = 0;
@@ -704,7 +706,7 @@ wd1793 #(1, 0) fdd2 // karabas: EDSK=0 (MGT / IMG only): EDSK costs ~2600 LUT + 
 	.busy(),
 
 	.img_mounted(img_mounted[1]),
-	.img_size(img_size[19:0]),
+	.img_size(img_size[39:20]),
 	.sd_lba(sd_lba2),
 	.sd_rd(sd_rd[1]),
 	.sd_wr(sd_wr[1]),

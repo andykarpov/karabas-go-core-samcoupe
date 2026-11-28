@@ -28,13 +28,18 @@ if [ ! -f $SV ] || [ -n "$(find $SSRC sim/run_sim.sh -newer $SV)" ]; then
 	sed -E -e 's/\bdo\b/do_o/g' $SV.tmp > $SV && rm $SV.tmp
 fi
 M="rtl/sv2v/samcoupe_machine.v rtl/karabas/samcoupe_core.v"
-BIN=$B/obj/Vsamcoupe_core
+TOP=samcoupe_core; DEF=-DSIM_CORE
+if [ "$1" = --board ]; then
+	# the board path of the disks: samcoupe_sd_sdc on clk_bus, the harness plays kg_l2_img
+	shift; TOP=sim_board; DEF=-DSIM_BOARD; M="$M rtl/karabas/samcoupe_sd_sdc.v sim/sim_board.v"
+fi
+BIN=$B/obj_$TOP/V$TOP
 if [ ! -x $BIN ] || [ -n "$(find $V $SV $M sim/sim_samcoupe.cpp -newer $BIN)" ]; then
 	echo "JOB-STAGE: verilator"
 	verilator -O3 --x-assign fast --x-initial fast -Wno-fatal -Wno-lint -Wno-style -Wno-UNOPTFLAT -Wno-MULTIDRIVEN --no-timing --savable \
-		--top-module samcoupe_core -Mdir $B/obj --cc $M $V $SV --exe $PWD/sim/sim_samcoupe.cpp -o Vsamcoupe_core \
+		--top-module $TOP -Mdir $B/obj_$TOP -CFLAGS "$DEF" --cc $M $V $SV --exe $PWD/sim/sim_samcoupe.cpp -o V$TOP \
 		> $B/verilator.log 2>&1 || { tail -30 $B/verilator.log; exit 1; }
-	nice -n 19 make -s -j3 -C $B/obj -f Vsamcoupe_core.mk OPT_FAST="-O2 -march=native" > $B/make.log 2>&1 || { tail -30 $B/make.log; exit 1; }
+	nice -n 19 make -s -j3 -C $B/obj_$TOP -f V$TOP.mk OPT_FAST="-O2 -march=native" > $B/make.log 2>&1 || { tail -30 $B/make.log; exit 1; }
 fi
 echo "JOB-STAGE: sim"
 exec $BIN "$@"

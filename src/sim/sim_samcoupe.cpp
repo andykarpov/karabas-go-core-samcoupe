@@ -1,7 +1,9 @@
 // Verilator harness of samcoupe_core (machine + SID) (clk_sys 96 MHz).
 //   Vsamcoupe_core [--frames N] [--ppm PREFIX] [--key CODE@FRAME[:LEN]]... [--ext] [--speed S]
 //                     [--disk1 FILE] [--wav FILE] [--dump ADDR:LEN@FRAME]
-//                     [--save FILE@FRAME] [--restore FILE] [--rom FILE]
+//                     [--save FILE@FRAME] [--restore FILE] [--rom FILE] [--mount-frame N]
+// --mount-frame mounts --disk1 at the start of frame N (default: right after the reset); the options
+// (--speed, --ext) are set again after --restore.
 // --rom loads a test ROM (up to 32 KB) through bios_wr while the reset is held, instead of ROM 3.0.
 // --save writes the whole state (model + memory + harness) at the start of FRAME, --restore continues from it
 // (frame numbers stay absolute): the ROM boot (~30 frames, minutes) runs once.
@@ -10,7 +12,15 @@
 // a frame per vs rise; each frame prints its CRC, --ppm writes PREFIX_NNN.ppm.
 // Keys: PS/2 set 2 codes in the MiSTer ps2_key format (bit 10 toggles per event, bit 9 = pressed,
 // bit 8 = E0 prefix): CODE is hex, E0xx for extended keys; held LEN frames (default 3).
+#ifdef SIM_BOARD
+// the board path of the disks: sim_board = samcoupe_core + samcoupe_sd_sdc on clk_bus (half of clk_sys,
+// edges with clk_sys as on the board); this harness plays the sdc_* side of kg_l2_img
+#include "Vsim_board.h"
+typedef Vsim_board Top;
+#else
 #include "Vsamcoupe_core.h"
+typedef Vsamcoupe_core Top;
+#endif
 #include "verilated.h"
 #include "verilated_save.h"
 #include <cstdio>
@@ -30,7 +40,7 @@ static uint32_t crc32(const uint8_t *p, size_t n) {
 }
 
 int main(int argc, char **argv) {
-	int frames = 50, speed = 0;
+	int frames = 50, speed = 0, mount_frame = -1;
 	bool ext_off = true;
 	std::string ppm, disk1, wav;
 	std::vector<Key> keys;
@@ -59,6 +69,7 @@ int main(int argc, char **argv) {
 			save_file = v.substr(0, at); save_frame = atoi(v.c_str() + at + 1);
 		} else if (a == "--restore") restore_file = next();
 		else if (a == "--rom") rom_file = next();
+		else if (a == "--mount-frame") mount_frame = atoi(next().c_str());
 		else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
 	}
 	if (!rom_file.empty()) {
@@ -76,15 +87,21 @@ int main(int argc, char **argv) {
 	// its fall), sd_rd -> sd_ack + 512 bytes on sd_buff_wr (one per 2 clocks), sd_wr -> the bytes of
 	// sd_buff_din written back
 	int sd_state = 0, sd_pos = 0; uint32_t sd_lba = 0; bool sd_write = false;
+#ifdef SIM_BOARD
+	uint64_t mount_at = img1.empty() ? 0 : 5000 + 65536;
+#else
 	uint64_t mount_at = img1.empty() ? 0 : 5000 + 32768;
+#endif
 	unsigned sd_reads = 0, sd_writes = 0;
 
 	Verilated::commandArgs(argc, argv);
-	auto *m = new Vsamcoupe_core;
+	auto *m = new Top;
 	m->opt_cpu_speed = speed; m->opt_zx_speed = 0; m->opt_ext_off = ext_off;
 	m->joystick_0 = 0; m->joystick_1 = 0; m->ps2_mouse = 0; m->ps2_key = 0;
 	m->mem_ready = 1; m->reset_in = 1; m->tape_in = 0;
+#ifndef SIM_BOARD
 	m->img_mounted = 0; m->sd_ack = 0;
+#endif
 
 	const int W = 1024, H = 320;
 	std::vector<uint8_t> fb(W * H * 3);
@@ -101,8 +118,16 @@ int main(int argc, char **argv) {
 		rs.read(&old_hs, sizeof old_hs); rs.read(&old_vs, sizeof old_vs); rs.read(&old_vidrd, sizeof old_vidrd);
 		rs.close();
 		printf("restored %s at frame %d\n", restore_file.c_str(), frame);
+		m->opt_cpu_speed = speed; m->opt_ext_off = ext_off;
 	}
+	if (mount_frame >= 0) mount_at = 0;
 
+#ifdef SIM_BOARD
+	// kg_l2_img model (clk_bus): 0 idle, 1 waiting (the mcu), 2 bytes out, 3 done
+	int k_state = 0, k_wait = 0, k_pos = 0, k_slot = 0; uint32_t k_lba = 0; bool k_write = false;
+	m->sdc_img_mounted = 0; m->img_wp = 0; m->sdc_busy = 0; m->sdc_done = 0; m->sdc_slot = 0;
+	m->sdc_byte_in_strobe = 0; m->sdc_byte_addr = 0; m->sdc_byte_in_data = 0;
+#endif
 	while (frame < frames) {
 		if (frame == save_frame && x == 0 && y == 0 && !save_file.empty()) {
 			VerilatedSave os; os.open(save_file.c_str());
@@ -118,8 +143,14 @@ int main(int argc, char **argv) {
 		else m->bios_wr = 0;
 		if (cyc == 2000 + rom.size()) m->reset_in = 0;
 		// keys: press at the start of the frame, release LEN frames later
+#ifdef SIM_BOARD
+		bool bus_edge = !(cyc & 1);
+		m->clk_sys = 0; if (bus_edge) m->clk_bus = 0; m->eval();
+		m->clk_sys = 1; if (bus_edge) m->clk_bus = 1; m->eval();
+#else
 		m->clk_sys = 0; m->eval();
 		m->clk_sys = 1; m->eval();
+#endif
 		cyc++;
 		// memory (registered like the sdram.sv dout: valid on the next clock)
 		uint32_t a = m->ram_addr & 0x7FFFFF;
@@ -132,7 +163,46 @@ int main(int argc, char **argv) {
 			m->vid_data1 = mem[v1] | (mem[v1 + 1] << 8);
 			m->vid_data2 = mem[v2] | (mem[v2 + 1] << 8);
 		}
+#ifdef SIM_BOARD
+		if (bus_edge) {
+			if (mount_frame >= 0 && frame == mount_frame && !img1.empty() && !mount_at) mount_at = cyc + 1;
+			m->sdc_img_mounted = 0; m->sdc_done = 0; m->sdc_byte_in_strobe = 0;
+			// the mounts as the firmware sends them (link_img_mount): an eject (size 0) before each image,
+			// and the eject of the empty drive 2 right after drive 1
+			if (mount_at && mount_at != 1) {
+				static const struct { unsigned dt, slot; bool img; } mseq[] = { { 0, 0, false }, { 200, 0, true }, { 400, 1, false } };
+				static int mi = 0;
+				if (cyc >= mount_at + mseq[mi].dt) {
+					m->sdc_img_mounted = 1u << mseq[mi].slot;
+					m->sdc_img_size = mseq[mi].img ? img1.size() : 0;
+					if (++mi == 3) mount_at = 1;
+				}
+			}
+			switch (k_state) {
+			case 0: {
+				unsigned req = (m->sdc_rd | m->sdc_wr) & 0xFF;
+				if (req) {
+					k_slot = __builtin_ctz(req); k_write = (m->sdc_wr >> k_slot) & 1; k_lba = m->sdc_sector;
+					m->sdc_slot = k_slot; m->sdc_busy = 1; k_wait = 300; k_pos = 0; k_state = 1;
+					if (k_write) sd_writes++; else sd_reads++;
+				}
+				break; }
+			case 1: if (--k_wait == 0) k_state = 2; break;
+			case 2:
+				if (k_write) { if (++k_pos >= 512 * 4) k_state = 3; break; }
+				if ((k_pos & 3) == 0) {
+					uint32_t o = k_lba * 512 + (k_pos >> 2);
+					m->sdc_byte_addr = k_pos >> 2; m->sdc_byte_in_data = (k_slot == 0 && o < img1.size()) ? img1[o] : 0;
+					m->sdc_byte_in_strobe = 1;
+				}
+				if (++k_pos >= 512 * 4) k_state = 3;
+				break;
+			case 3: m->sdc_busy = 0; m->sdc_done = 1; k_state = 0; break;
+			}
+		}
+#else
 		// drive 1
+		if (mount_frame >= 0 && frame == mount_frame && !img1.empty() && !mount_at) mount_at = cyc + 1;
 		if (mount_at) {
 			if (cyc == mount_at) { m->img_mounted = 1; m->img_size = img1.size(); m->img_readonly = 0; m->img_layout = 0; }
 			if (cyc == mount_at + 16) m->img_mounted = 0;
@@ -158,6 +228,7 @@ int main(int argc, char **argv) {
 		case 3: m->sd_ack = 0; sd_state = 0; break;
 		case 4: m->sd_ack = 0; sd_state = 0; break;
 		}
+#endif
 		// video
 		if (m->ce_pix) {
 			if (m->vga_de && x < W && y < H) {
