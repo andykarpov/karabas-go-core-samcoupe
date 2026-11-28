@@ -49,7 +49,7 @@ module samcoupe_machine
 
 	// disks
 	input   [1:0] img_mounted,
-	input  [19:0] img_size,
+	input  [39:0] img_size,    // karabas: { drive 2, drive 1 } (wd1793 compares its scan with it live)
 	input         img_readonly,
 	input         img_layout,    // karabas: was ioctl_index[7:6] == 2 (.IMG = Side-Track-Sector)
 	output [31:0] sd_lba1,
@@ -706,7 +706,7 @@ wd1793 #(1, 0) fdd2 // karabas: EDSK=0 (MGT / IMG only): EDSK costs ~2600 LUT + 
 	.busy(),
 
 	.img_mounted(img_mounted[1]),
-	.img_size(img_size[19:0]),
+	.img_size(img_size[39:20]),
 	.sd_lba(sd_lba2),
 	.sd_rd(sd_rd[1]),
 	.sd_wr(sd_wr[1]),

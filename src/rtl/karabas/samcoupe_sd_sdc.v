@@ -17,10 +17,12 @@
    (kg_mcu2 IMG_OUT_LATENCY = 3) clocks later: sd_buff_addr is the address, sd_buff_din comes from the
    sector RAM of wd1793 a clock later and is registered here once more;
  - mount: sdc_img_mounted[n] (one clock, sdc_img_size, img_wp[n]) = img_mounted[n] with img_size and
-   img_readonly (one img_size for both drives: it is taken by the drive at its mount, as MiSTer).
+   img_readonly; img_size = { drive 2, drive 1 }, each changed only by its own mount (wd1793 compares
+   its scan with img_size live: one shared size cut the scan of drive 1 at the eject of the empty
+   drive 2 that the firmware sends next, the drive then took the image for EDSK and answered RNF).
    A mount while hold (the reset of the machine: the firmware mounts the saved images when the core
    starts, the machine is still in its start reset then and its cold reset drops the drive ready) is kept
-   and given after hold, one drive at a time with a gap (the drives share img_size).
+   and given after hold, one drive at a time with a gap.
 */
 module samcoupe_sd_sdc (
 	input wire clk,
@@ -39,7 +41,7 @@ module samcoupe_sd_sdc (
 	input wire [7:0] sd_buff_din2,
 	output wire sd_buff_wr,
 	output reg [1:0] img_mounted = 2'b00,
-	output reg [19:0] img_size = 20'd0,
+	output reg [39:0] img_size = 40'd0,
 	output reg img_readonly = 1'b0,
 
 	// kg_mcu2 file mounter
@@ -59,23 +61,33 @@ module samcoupe_sd_sdc (
 );
 
 reg [1:0] act = 2'b00;      // the request of drive n is taken, until its sdc_done
+reg [6:0] quiet = 7'd0;     // clocks after a request before the next one is shown
 wire mine = sdc_slot[2:1] == 2'b00;
 
+// wd1793 sees sd_ack only on its ce (cpu_n, every 8 clocks here or less often): sd_ack must stay low
+// long enough after a request for both its edges to be seen, else the drive keeps sd_rd and sd_busy
+// and the mounter takes the same request again and again (seen on the board)
 always @(posedge clk) begin
-	if (reset)
+	if (reset) begin
 		act <= 2'b00;
+		quiet <= 7'd0;
+	end
 	else begin
+		if (quiet != 7'd0)
+			quiet <= quiet - 7'd1;
 		if (sdc_busy && mine && act == 2'b00)
 			act[sdc_slot[0]] <= 1'b1;
-		if (sdc_done && mine)
+		if (sdc_done && mine) begin
 			act[sdc_slot[0]] <= 1'b0;
+			quiet <= 7'd127;
+		end
 	end
 end
 
 // the drive shown to the mounter: drive 1 if it asks, else drive 2
 wire req1 = sd_rd[0] | sd_wr[0];
 wire sel = !req1;
-wire [1:0] show = (act != 2'b00 || (sdc_busy && mine)) ? 2'b00 : (sel ? 2'b10 : 2'b01);
+wire [1:0] show = (act != 2'b00 || (sdc_busy && mine) || quiet != 7'd0) ? 2'b00 : (sel ? 2'b10 : 2'b01);
 
 assign sdc_rd = { 6'd0, sd_rd & show };
 assign sdc_wr = { 6'd0, sd_wr & show };
@@ -115,14 +127,14 @@ always @(posedge clk) begin
 		gap <= gap - 5'd1;
 	else if (pend[0] && !sdc_img_mounted[0]) begin
 		img_mounted <= 2'b01;
-		img_size <= p_size0;
+		img_size[19:0] <= p_size0;
 		img_readonly <= p_wp0;
 		pend[0] <= 1'b0;
 		gap <= 5'd31;
 	end
 	else if (pend[1] && !sdc_img_mounted[1]) begin
 		img_mounted <= 2'b10;
-		img_size <= p_size1;
+		img_size[39:20] <= p_size1;
 		img_readonly <= p_wp1;
 		pend[1] <= 1'b0;
 		gap <= 5'd31;

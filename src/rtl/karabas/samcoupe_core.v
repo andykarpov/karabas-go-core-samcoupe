@@ -30,7 +30,7 @@ module samcoupe_core
 	input  [15:0]   vid_data2,
 	output          vid_rd,
 	input  [1:0]    img_mounted,
-	input  [19:0]   img_size,
+	input  [39:0]   img_size,       // { drive 2, drive 1 }
 	input           img_readonly,
 	input           img_layout,
 	output [31:0]   sd_lba1,

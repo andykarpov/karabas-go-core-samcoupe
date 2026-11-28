@@ -62,7 +62,7 @@ module sim_board
 );
 
 wire [1:0] img_mounted, sd_rd, sd_wr, sd_ack;
-wire [19:0] img_size;
+wire [39:0] img_size;
 wire img_readonly, sd_buff_wr;
 wire [31:0] sd_lba1, sd_lba2;
 wire [8:0] sd_buff_addr;

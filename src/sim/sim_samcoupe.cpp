@@ -167,7 +167,17 @@ int main(int argc, char **argv) {
 		if (bus_edge) {
 			if (mount_frame >= 0 && frame == mount_frame && !img1.empty() && !mount_at) mount_at = cyc + 1;
 			m->sdc_img_mounted = 0; m->sdc_done = 0; m->sdc_byte_in_strobe = 0;
-			if (mount_at && cyc >= mount_at && mount_at != 1) { m->sdc_img_mounted = 1; m->sdc_img_size = img1.size(); mount_at = 1; }
+			// the mounts as the firmware sends them (link_img_mount): an eject (size 0) before each image,
+			// and the eject of the empty drive 2 right after drive 1
+			if (mount_at && mount_at != 1) {
+				static const struct { unsigned dt, slot; bool img; } mseq[] = { { 0, 0, false }, { 200, 0, true }, { 400, 1, false } };
+				static int mi = 0;
+				if (cyc >= mount_at + mseq[mi].dt) {
+					m->sdc_img_mounted = 1u << mseq[mi].slot;
+					m->sdc_img_size = mseq[mi].img ? img1.size() : 0;
+					if (++mi == 3) mount_at = 1;
+				}
+			}
 			switch (k_state) {
 			case 0: {
 				unsigned req = (m->sdc_rd | m->sdc_wr) & 0xFF;

@@ -2038,7 +2038,7 @@ module samcoupe_machine (
 	input [15:0] vid_data2;
 	output wire vid_rd;
 	input [1:0] img_mounted;
-	input [19:0] img_size;
+	input [39:0] img_size;
 	input img_readonly;
 	input img_layout;
 	output wire [31:0] sd_lba1;
@@ -2626,7 +2626,7 @@ module samcoupe_machine (
 		.intrq(),
 		.busy(),
 		.img_mounted(img_mounted[1]),
-		.img_size(img_size[19:0]),
+		.img_size(img_size[39:20]),
 		.sd_lba(sd_lba2),
 		.sd_rd(sd_rd[1]),
 		.sd_wr(sd_wr[1]),
