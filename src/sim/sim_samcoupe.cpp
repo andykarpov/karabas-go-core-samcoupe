@@ -1,6 +1,10 @@
 // Verilator harness of samcoupe_machine (clk_sys 96 MHz).
 //   Vsamcoupe_machine [--frames N] [--ppm PREFIX] [--key CODE@FRAME[:LEN]]... [--ext] [--speed S]
 //                     [--disk1 FILE] [--wav FILE] [--dump ADDR:LEN@FRAME]
+//                     [--save FILE@FRAME] [--restore FILE] [--rom FILE]
+// --rom loads a test ROM (up to 32 KB) through bios_wr while the reset is held, instead of ROM 3.0.
+// --save writes the whole state (model + memory + harness) at the start of FRAME, --restore continues from it
+// (frame numbers stay absolute): the ROM boot (~30 frames, minutes) runs once.
 // Memory: 512 KB main + 4 MB external (ram_addr bit 22) as the MiSTer sdram.sv: CPU byte port, two video
 // word reads {mem[a+1], mem[a]} on a vid_rd toggle. Frames: pixels on ce_pix while de, a line per hs rise,
 // a frame per vs rise; each frame prints its CRC, --ppm writes PREFIX_NNN.ppm.
@@ -8,6 +12,7 @@
 // bit 8 = E0 prefix): CODE is hex, E0xx for extended keys; held LEN frames (default 3).
 #include "Vsamcoupe_machine.h"
 #include "verilated.h"
+#include "verilated_save.h"
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
@@ -31,6 +36,9 @@ int main(int argc, char **argv) {
 	std::vector<Key> keys;
 	struct Dump { unsigned addr, len; int frame; };
 	std::vector<Dump> dumps;
+	std::string save_file, restore_file, rom_file;
+	std::vector<uint8_t> rom;
+	int save_frame = -1;
 	for (int i = 1; i < argc; i++) {
 		std::string a = argv[i];
 		auto next = [&]() { if (i + 1 >= argc) { fprintf(stderr, "%s needs a value\n", a.c_str()); exit(2); } return std::string(argv[++i]); };
@@ -46,9 +54,30 @@ int main(int argc, char **argv) {
 		} else if (a == "--dump") {
 			std::string v = next(); Dump d{0, 0, 0};
 			sscanf(v.c_str(), "%x:%x@%d", &d.addr, &d.len, &d.frame); dumps.push_back(d);
-		} else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
+		} else if (a == "--save") {
+			std::string v = next(); size_t at = v.rfind('@');
+			save_file = v.substr(0, at); save_frame = atoi(v.c_str() + at + 1);
+		} else if (a == "--restore") restore_file = next();
+		else if (a == "--rom") rom_file = next();
+		else { fprintf(stderr, "unknown option %s\n", a.c_str()); return 2; }
 	}
-	if (!disk1.empty()) { fprintf(stderr, "--disk1: not yet\n"); return 2; }
+	if (!rom_file.empty()) {
+		FILE *f = fopen(rom_file.c_str(), "rb"); if (!f) { perror(rom_file.c_str()); return 2; }
+		rom.resize(32768); size_t n = fread(rom.data(), 1, rom.size(), f); fclose(f); rom.resize(n);
+	}
+	std::vector<uint8_t> img1;
+	if (!disk1.empty()) {
+		FILE *f = fopen(disk1.c_str(), "rb"); if (!f) { perror(disk1.c_str()); return 2; }
+		fseek(f, 0, SEEK_END); img1.resize(ftell(f)); fseek(f, 0, SEEK_SET);
+		if (fread(img1.data(), 1, img1.size(), f) != img1.size()) { perror(disk1.c_str()); return 2; }
+		fclose(f);
+	}
+	// drive 1 as the MiSTer hps_io block interface: img_mounted pulse (the WD1793 scans the image on
+	// its fall), sd_rd -> sd_ack + 512 bytes on sd_buff_wr (one per 2 clocks), sd_wr -> the bytes of
+	// sd_buff_din written back
+	int sd_state = 0, sd_pos = 0; uint32_t sd_lba = 0; bool sd_write = false;
+	uint64_t mount_at = img1.empty() ? 0 : 5000 + 32768;
+	unsigned sd_reads = 0, sd_writes = 0;
 
 	Verilated::commandArgs(argc, argv);
 	auto *m = new Vsamcoupe_machine;
@@ -64,9 +93,30 @@ int main(int argc, char **argv) {
 	std::vector<int16_t> audio;
 	uint64_t cyc = 0;
 	FILE *wf = nullptr;
+	if (!restore_file.empty()) {
+		VerilatedRestore rs; rs.open(restore_file.c_str());
+		rs >> *m;
+		rs.read(mem.data(), mem.size());
+		rs.read(&frame, sizeof frame); rs.read(&cyc, sizeof cyc); rs.read(&toggle, sizeof toggle);
+		rs.read(&old_hs, sizeof old_hs); rs.read(&old_vs, sizeof old_vs); rs.read(&old_vidrd, sizeof old_vidrd);
+		rs.close();
+		printf("restored %s at frame %d\n", restore_file.c_str(), frame);
+	}
 
 	while (frame < frames) {
-		if (cyc == 2000) m->reset_in = 0;
+		if (frame == save_frame && x == 0 && y == 0 && !save_file.empty()) {
+			VerilatedSave os; os.open(save_file.c_str());
+			os << *m;
+			os.write(mem.data(), mem.size());
+			os.write(&frame, sizeof frame); os.write(&cyc, sizeof cyc); os.write(&toggle, sizeof toggle);
+			os.write(&old_hs, sizeof old_hs); os.write(&old_vs, sizeof old_vs); os.write(&old_vidrd, sizeof old_vidrd);
+			os.close();
+			printf("saved %s at frame %d\n", save_file.c_str(), frame);
+			save_file.clear();
+		}
+		if (cyc < rom.size()) { m->bios_wr = 1; m->bios_addr = cyc; m->bios_data = rom[cyc]; }
+		else m->bios_wr = 0;
+		if (cyc == 2000 + rom.size()) m->reset_in = 0;
 		// keys: press at the start of the frame, release LEN frames later
 		m->clk_sys = 0; m->eval();
 		m->clk_sys = 1; m->eval();
@@ -81,6 +131,32 @@ int main(int argc, char **argv) {
 			uint32_t v1 = m->vid_addr1 & 0x7FFFE, v2 = m->vid_addr2 & 0x7FFFE;
 			m->vid_data1 = mem[v1] | (mem[v1 + 1] << 8);
 			m->vid_data2 = mem[v2] | (mem[v2 + 1] << 8);
+		}
+		// drive 1
+		if (mount_at) {
+			if (cyc == mount_at) { m->img_mounted = 1; m->img_size = img1.size(); m->img_readonly = 0; m->img_layout = 0; }
+			if (cyc == mount_at + 16) m->img_mounted = 0;
+		}
+		m->sd_buff_wr = 0;
+		switch (sd_state) {
+		case 0:
+			if (m->sd_rd & 1) { sd_lba = m->sd_lba1; sd_write = false; sd_state = 1; sd_reads++; }
+			else if (m->sd_wr & 1) { sd_lba = m->sd_lba1; sd_write = true; sd_state = 1; sd_writes++; }
+			else if (m->sd_rd & 2 || m->sd_wr & 2) m->sd_ack = 2, sd_state = 4; // drive 2: no image, just ack
+			break;
+		case 1: m->sd_ack = 1; sd_pos = 0; sd_state = 2; break;
+		case 2: {
+			uint32_t o = sd_lba * 512 + (sd_pos >> 1);
+			if (sd_pos & 1) {
+				if (sd_write && o < img1.size()) img1[o] = m->sd_buff_din1;
+			} else {
+				m->sd_buff_addr = sd_pos >> 1;
+				if (!sd_write) { m->sd_buff_dout = o < img1.size() ? img1[o] : 0; m->sd_buff_wr = 1; }
+			}
+			if (++sd_pos == 1024) sd_state = 3;
+			break; }
+		case 3: m->sd_ack = 0; sd_state = 0; break;
+		case 4: m->sd_ack = 0; sd_state = 0; break;
 		}
 		// video
 		if (m->ce_pix) {
@@ -125,7 +201,7 @@ int main(int argc, char **argv) {
 	}
 	int16_t lo = 32767, hi = -32768;
 	for (auto s : audio) { if (s < lo) lo = s; if (s > hi) hi = s; }
-	printf("cycles %llu, audio %d..%d\n", (unsigned long long)cyc, lo, hi);
+	printf("cycles %llu, audio %d..%d, sd reads %u writes %u\n", (unsigned long long)cyc, lo, hi, sd_reads, sd_writes);
 	delete m;
 	return 0;
 }

@@ -22,7 +22,7 @@ M=rtl/sv2v/samcoupe_machine.v
 BIN=$B/obj/Vsamcoupe_machine
 if [ ! -x $BIN ] || [ -n "$(find $V $M sim/sim_samcoupe.cpp -newer $BIN)" ]; then
 	echo "JOB-STAGE: verilator"
-	verilator -O3 --x-assign fast --x-initial fast -Wno-fatal -Wno-lint -Wno-style -Wno-UNOPTFLAT -Wno-MULTIDRIVEN --no-timing \
+	verilator -O3 --x-assign fast --x-initial fast -Wno-fatal -Wno-lint -Wno-style -Wno-UNOPTFLAT -Wno-MULTIDRIVEN --no-timing --savable \
 		--top-module samcoupe_machine -Mdir $B/obj --cc $M $V --exe $PWD/sim/sim_samcoupe.cpp -o Vsamcoupe_machine \
 		> $B/verilator.log 2>&1 || { tail -30 $B/verilator.log; exit 1; }
 	nice -n 19 make -s -j3 -C $B/obj -f Vsamcoupe_machine.mk OPT_FAST="-O2 -march=native" > $B/make.log 2>&1 || { tail -30 $B/make.log; exit 1; }
