@@ -6,12 +6,14 @@
  The clocks of the SAM Coupé core from CLK_50MHZ (the pin), all from one PLL VCO, phase aligned:
    DCM_CLKGEN 50 * 24 / 25 = 48 MHz (no PLL setting gives 96 from 50: VCO 400..1080 MHz, PFD >= 19 MHz;
    as core-bbc) -> BUFG -> PLL x20, VCO 960 MHz:
-     clk_sys    /10   96 MHz: the machine (clk_sys of MiSTer), the SDRAM, the MCU link, the line buffer
+     clk_sys    /10   96 MHz: the machine (clk_sys of MiSTer), the SDRAM, the MIDI UART, the line buffer
                       writes, the DAC, the audio
      clk_pix    /40   24 MHz: the doubled picture (768 clocks a line = 2 x 384 pixels of 6 MHz), the OSD,
                       HDMI, the ADC (PCM1808 SCKI)
      clk_hdmi   /8   120 MHz and clk_hdmi_n (180 degrees): the TMDS serialiser (5 x clk_pix)
      clk_8      /120   8 MHz: FT_CLK_OUT
+     clk_bus    /20   48 MHz: the MCU link (kg_mcu2 does not meet 96 MHz), the file mounter bridge, the HID
+                      formats, the OSD writes, the audio peaks (synchronous with clk_sys, 1:2)
  locked: the DCM and the PLL.
 */
 module samcoupe_clocks (
@@ -21,6 +23,7 @@ module samcoupe_clocks (
 	output wire clk_hdmi,
 	output wire clk_hdmi_n,
 	output wire clk_8,
+	output wire clk_bus,
 	output wire locked
 );
 
@@ -65,9 +68,9 @@ kg_pll #(
 	.CLKOUT3_DIVIDE(8),
 	.CLKOUT3_PHASE(180.0),
 	.CLKOUT4_DIVIDE(120),
-	.CLKOUT5_DIVIDE(20),  // unused, at a legal frequency
+	.CLKOUT5_DIVIDE(20),
 	.IBUFG(0),
-	.BUFG_MASK(6'b011111)
+	.BUFG_MASK(6'b111111)
 ) pll (
 	.clk_in(fx_buf),
 	.rst(!dcm_locked),
@@ -80,6 +83,7 @@ assign clk_pix = pll_clk[1];
 assign clk_hdmi = pll_clk[2];
 assign clk_hdmi_n = pll_clk[3];
 assign clk_8 = pll_clk[4];
+assign clk_bus = pll_clk[5];
 assign locked = dcm_locked & pll_locked;
 
 endmodule

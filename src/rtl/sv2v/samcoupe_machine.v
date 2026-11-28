@@ -1381,15 +1381,17 @@ module wd1793 (
 	reg [10:0] edsk_addr;
 	reg [10:0] edsk_size = 0;
 	wire [10:0] edsk_next = ((edsk_addr + 1'd1) >= edsk_size ? 11'd0 : edsk_addr + 1'd1);
+	reg [10:0] edsk_next_r = 0;
 	reg [7:0] edsk_sector = 0;
-	reg edsk_side = 0;
 	reg [7:0] edsk_sidef = 0;
 	reg [10:0] edsk_start;
-	reg [6:0] edsk_track = 0;
 	reg [7:0] edsk_trackf = 0;
 	reg scan_wr;
 	reg [7:0] spt_addr;
 	reg [7:0] spt_size = 0;
+	reg srch_rd = 0;
+	reg srch_wr = 0;
+	reg srch_wrap = 0;
 	always @(posedge clk_sys) begin : sv2v_autoblock_2
 		reg old_wr;
 		reg old_rd;
@@ -1532,22 +1534,22 @@ module wd1793 (
 						end
 					end
 				32'd2:
-					if (((rw_type & (edsk_track == disk_track)) & (edsk_side == side)) & (format | (edsk_sector == wdreg_sector)))
+					if (rw_type & srch_rd)
 						state <= 32'd3;
-					else if ((~rw_type & (edsk_track == disk_track)) & (edsk_side == side)) begin
+					else if (~rw_type & srch_wr) begin
 						read_addr[0] <= edsk_trackf;
 						read_addr[1] <= edsk_sidef;
 						read_addr[2] <= edsk_sector;
 						read_addr[3] <= edsk_sizecode;
 						state <= 32'd6;
 					end
-					else if (edsk_next == edsk_start) begin
+					else if (srch_wrap) begin
 						if (~format)
 							s_seekerr <= 1;
 						state <= 32'd19;
 					end
 					else
-						edsk_addr <= edsk_next;
+						edsk_addr <= edsk_next_r;
 				32'd3: begin
 					data_length <= sector_size;
 					byte_addr <= buff_a[8:0];
@@ -1782,11 +1784,25 @@ module wd1793 (
 				endcase
 		end
 	end
+	reg edsk_side = 0;
+	reg [6:0] edsk_track = 0;
+	always @(posedge clk_sys) begin
+		edsk_next_r <= edsk_next;
+		srch_wr <= (edsk_track == disk_track) & (edsk_side == side);
+		srch_rd <= ((edsk_track == disk_track) & (edsk_side == side)) & (format | (edsk_sector == wdreg_sector));
+		srch_wrap <= edsk_next == edsk_start;
+	end
 	generate
 		if (EDSK) begin : genblk2
 			wire [7:0] scan_data = (RWMODE ? buff_dout : input_data);
 			reg [53:0] edsk [0:1991];
 			reg [7:0] spt [0:165];
+			reg spt_we = 0;
+			reg [7:0] spt_wa = 0;
+			reg [7:0] spt_wd = 0;
+			always @(posedge clk_sys)
+				if (spt_we)
+					spt[spt_wa] <= spt_wd;
 			always @(posedge clk_sys) begin
 				{edsk_track, edsk_side, edsk_trackf, edsk_sidef, edsk_sector, edsk_sizecode, edsk_offset} <= edsk[edsk_addr];
 				edsk_spt <= spt[spt_addr];
@@ -1818,6 +1834,7 @@ module wd1793 (
 				reg [10:0] secpos;
 				reg [7:0] trackf;
 				reg [7:0] sidef;
+				spt_we <= 0;
 				old_active <= scan_active;
 				if (scan_active & ~old_active) begin
 					edsk_size <= 0;
@@ -1841,7 +1858,9 @@ module wd1793 (
 						end
 						else if ((scan_addr > 52) & (scan_addr < 218)) begin
 							tsizes[scan_addr - 52] <= scan_data;
-							spt[scan_addr - 52] <= 0;
+							spt_we <= 1;
+							spt_wa <= scan_addr - 52;
+							spt_wd <= 0;
 						end
 						else if ((scan_addr >= 256) && track_size) begin
 							track_pos <= track_pos + 1'd1;
@@ -1850,7 +1869,11 @@ module wd1793 (
 								16: track <= scan_data[6:0];
 								17: side <= scan_data[0];
 								21: sectors <= scan_data;
-								22: spt[(side ? spt_size >> 1 : 8'd0) + track] <= sectors;
+								22: begin
+									spt_we <= 1;
+									spt_wa <= (side ? spt_size >> 1 : 8'd0) + track;
+									spt_wd <= sectors;
+								end
 								default:
 									if ((track_pos >= 24) && sectors)
 										case (track_pos[2:0])

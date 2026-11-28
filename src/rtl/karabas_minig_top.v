@@ -6,7 +6,8 @@
  the free SID, rtl/karabas) with the board glue of karabas-go-modules.
 
  Clocks (samcoupe_clocks, one PLL, phase aligned): clk_sys 96 MHz (the machine with its enables as on
- MiSTer, the SDRAM, the MCU link, the line buffer writes, the audio, the DAC), clk_pix 24 MHz (the doubled
+ MiSTer, the SDRAM, the line buffer writes, the audio, the DAC, MIDI), clk_bus 48 MHz (kg_mcu2: it does not
+ meet 96 MHz; the mounter bridge, the HID formats, the OSD writes, the peaks), clk_pix 24 MHz (the doubled
  picture, the OSD, HDMI, the ADC), clk_hdmi / clk_hdmi_n 120 MHz (the serialiser), clk_8 (FT_CLK_OUT).
 
  Memory: the 512 KB of the SAM and the 4 MB of the external RAM in the SDRAM (samcoupe_sdram = the sdram.sv
@@ -153,7 +154,7 @@ assign FLASH_HOLD_N = 1'b1;
 
 // ------------------------------------------------------------------ clocks
 
-wire clk_sys, clk_pix, clk_hdmi, clk_hdmi_n, clk_8, pll_locked;
+wire clk_sys, clk_pix, clk_hdmi, clk_hdmi_n, clk_8, clk_bus, pll_locked;
 samcoupe_clocks clocks (
 	.clk_in(CLK_50MHZ),
 	.clk_sys(clk_sys),
@@ -161,18 +162,24 @@ samcoupe_clocks clocks (
 	.clk_hdmi(clk_hdmi),
 	.clk_hdmi_n(clk_hdmi_n),
 	.clk_8(clk_8),
+	.clk_bus(clk_bus),
 	.locked(pll_locked)
 );
 (* KEEP = "TRUE" *) wire areset_async = ~pll_locked;
 // the reset in each clock: synchronised (the ucf takes the path into the first stage out of the timing)
-wire areset, areset_pix;
+wire areset, areset_pix, areset_bus;
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset (.clk(clk_sys), .d(areset_async), .q(areset));
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_pix (.clk(clk_pix), .d(areset_async), .q(areset_pix));
+kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_bus (.clk(clk_bus), .d(areset_async), .q(areset_bus));
 
 // the clock of the FT812
 ODDR2 oddr_ft_clk (.Q(FT_CLK_OUT), .C0(clk_8), .C1(~clk_8), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));
 
 // ------------------------------------------------------------------ MCU
+
+// kg_mcu2 and its side (the mounter bridge, the HID formats, the OSD writes, the peaks) run on clk_bus 48 MHz,
+// synchronous with clk_sys (1:2): levels cross as they are; a pulse of clk_bus lasts 2 clocks of clk_sys (the
+// machine takes img_mounted by its edges, a byte of sd_buff_wr written twice at one address is the same).
 
 wire mcu_sck_ibufg, mcu_sck;
 IBUFG ibufg_mcu_sck (.I(MCU_SCK), .O(mcu_sck_ibufg));
@@ -222,8 +229,8 @@ kg_mcu2 #(
 	.ENABLE_FT(1),
 	.ENABLE_SD2(1)
 ) mcu (
-	.CLK(clk_sys),
-	.N_RESET(~areset),
+	.CLK(clk_bus),
+	.N_RESET(~areset_bus),
 
 	.MCU_SCK(mcu_sck),
 	.MCU_MOSI(MCU_MOSI),
@@ -295,7 +302,7 @@ wire mem_ready = start_cnt[15];
 // PS/2 set 2 -> ps2_key of hps_io (as core-cpc)
 reg [10:0] ps2_key = 11'd0;
 reg ps2_ext = 1'b0, ps2_rel = 1'b0;
-always @(posedge clk_sys)
+always @(posedge clk_bus)
 	if (ps2_wr && !ps2_kind) begin
 		if (ps2_code == 8'hE0)
 			ps2_ext <= 1'b1;
@@ -315,7 +322,7 @@ always @(posedge clk_sys)
 // mouse deltas -> ps2_mouse of hps_io (as core-cpc)
 reg [24:0] ps2_mouse = 25'd0;
 wire [7:0] ms_y_up = 8'd0 - ms_y;
-always @(posedge clk_sys)
+always @(posedge clk_bus)
 	if (ms_wr)
 		ps2_mouse <= { ~ps2_mouse[24], ms_y_up, ms_x, 2'b00, ms_y_up[7], ms_x[7], 1'b1, ms_b[2:0] };
 
@@ -351,9 +358,14 @@ wire [15:0] audio_l, audio_r;
 wire tape_out, midi_tx_flag, midi_wr;
 wire [7:0] midi_data;
 
+// the reset of the machine registered (a high fanout from one flip-flop)
+reg core_reset = 1'b1;
+always @(posedge clk_sys)
+	core_reset <= areset | !mem_ready | sw_reset;
+
 samcoupe_core core (
 	.clk_sys(clk_sys),
-	.reset_in(areset | !mem_ready | sw_reset),
+	.reset_in(core_reset),
 	.mem_ready(mem_ready),
 	.opt_cpu_speed(sw_cpu_speed),
 	.opt_zx_speed(sw_zx_speed),
@@ -412,8 +424,8 @@ samcoupe_core core (
 assign TAPE_OUT = tape_out;
 
 samcoupe_sd_sdc disks (
-	.clk(clk_sys),
-	.reset(areset),
+	.clk(clk_bus),
+	.reset(areset_bus),
 	.sd_lba1(sd_lba1),
 	.sd_lba2(sd_lba2),
 	.sd_rd(sd_rd),
@@ -514,7 +526,7 @@ samcoupe_video_out #(.H_DE_X(H_DE_X), .H_DE_W(H_DE_W), .V_DE_Y(V_DE_Y), .V_DE_H(
 wire [23:0] osd_rgb;
 wire osd_hs, osd_vs, osd_de;
 kg_l2_osd_overlay osd (
-	.wclk(clk_sys),
+	.wclk(clk_bus),
 	.osd_wr(osd_wr), .osd_waddr(osd_waddr), .osd_wdata(osd_wdata), .osd_en(osd_en),
 	.osd_fg(osd_fg), .osd_bg(osd_bg), .osd_alpha(osd_alpha), .osd_px(osd_px), .osd_py(osd_py),
 	.osd_pw(osd_pw), .osd_ph(osd_ph), .osd_place(osd_place), .osd_zoom(osd_zoom),
@@ -578,7 +590,7 @@ always @(posedge clk_sys) begin
 end
 
 // the level meters of the mcu: the peaks of the final mix (CMD_AUDIO_PEAKS_L / _R)
-audio_peaks #(.PERIOD_BITS(20)) peaks (.clk(clk_sys), .audio_l(out_l), .audio_r(out_r), .cmd_wr(matrix_cmd_wr), .cmd(matrix_cmd));
+audio_peaks #(.PERIOD_BITS(19)) peaks (.clk(clk_bus), .audio_l(out_l), .audio_r(out_r), .cmd_wr(matrix_cmd_wr), .cmd(matrix_cmd));
 
 kg_pcm5102 #(.DIV_BITS(4)) dac (  // bck 3 MHz, 93.75 kHz
 	.clk(clk_sys),
@@ -646,7 +658,7 @@ hdmi_tx #(.SAMPLE_FREQ(48000)) hdmi (
 
 // DEBUG_ADDR: { fdd_led, video_mode, 10'd0, cpu speed }
 assign dbg_addr = { fdd_led, video_mode, 10'd0, sw_cpu_speed };
-always @(posedge clk_sys)
+always @(posedge clk_bus)
 	dbg_data <= out_l;
 
 endmodule

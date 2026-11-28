@@ -413,14 +413,13 @@ always @(posedge clk_sys) begin
 				end
 			STATE_SEARCH_1:
 				begin
-					if(rw_type & (edsk_track == disk_track) &
-									 (edsk_side == side) &
-									 (format | (edsk_sector == wdreg_sector))) begin
+					// karabas: the compares registered every clock (srch_*: their inputs change on ce, ce comes
+					// every 4 clocks at least, the edsk word a clock after edsk_addr): the same result as upstream
+					if(rw_type & srch_rd) begin
 						state <= STATE_WAIT_READ;
 					end
 					else
-					if(~rw_type & (edsk_track == disk_track) &
-									  (edsk_side == side)) begin
+					if(~rw_type & srch_wr) begin
 						read_addr[0] <= edsk_trackf;
 						read_addr[1] <= edsk_sidef;
 						read_addr[2] <= edsk_sector;
@@ -428,13 +427,13 @@ always @(posedge clk_sys) begin
 						state        <= STATE_READ;
 					end
 					else
-					if(edsk_next == edsk_start) begin
+					if(srch_wrap) begin
 						if(~format) s_seekerr <= 1;
 						state <= STATE_ENDCOMMAND;
 					end
 					else
 					begin
-						edsk_addr <= edsk_next;
+						edsk_addr <= edsk_next_r;
 					end
 				end
 			// read before write in case if sector not aligned or smaller than 512b
@@ -752,6 +751,15 @@ reg [10:0] edsk_addr, edsk_start;
 
 reg [10:0] edsk_size = 0;
 wire[10:0] edsk_next = ((edsk_addr + 1'd1) >= edsk_size) ? 11'd0 : edsk_addr + 1'd1;
+// karabas: STATE_SEARCH_1 takes these registered (96 MHz on Spartan-6: 13 levels from edsk_addr to s_seekerr)
+reg [10:0] edsk_next_r = 0;
+reg        srch_rd = 0, srch_wr = 0, srch_wrap = 0;
+always @(posedge clk_sys) begin
+	edsk_next_r <= edsk_next;
+	srch_wr     <= (edsk_track == disk_track) & (edsk_side == side);
+	srch_rd     <= (edsk_track == disk_track) & (edsk_side == side) & (format | (edsk_sector == wdreg_sector));
+	srch_wrap   <= (edsk_next == edsk_start);
+end
 
 reg  [7:0] spt_size = 0;
 reg  [7:0] spt_addr; // karabas: was inside generate if(EDSK); XST / Verilator need it here
@@ -762,6 +770,10 @@ generate
 		wire [7:0] scan_data = RWMODE ? buff_dout : input_data;
 		reg [53:0] edsk[1992];
 		reg  [7:0] spt[166];
+		// karabas: one write port, a clock after the scan step (it wrote spt in two places: no RAM for XST)
+		reg        spt_we = 0;
+		reg  [7:0] spt_wa = 0, spt_wd = 0;
+		always @(posedge clk_sys) if(spt_we) spt[spt_wa] <= spt_wd;
 
 		// karabas: reg spt_addr moved to the module scope (assigned outside this generate)
 		always @(posedge clk_sys) begin
@@ -794,6 +806,7 @@ generate
 			reg [10:0] secpos;
 			reg  [7:0] trackf, sidef;
 
+			spt_we <= 0; // karabas
 			old_active <= scan_active;
 			if(scan_active & ~old_active) begin
 				edsk_size <=0;
@@ -815,7 +828,7 @@ generate
 					end else
 					if((scan_addr  > 52) & (scan_addr < 218)) begin
 						tsizes[scan_addr - 52] <= scan_data;
-						spt[scan_addr - 52] <= 0;
+						spt_we <= 1; spt_wa <= scan_addr - 52; spt_wd <= 0; // karabas: was spt[scan_addr - 52] <= 0
 					end else
 					if((scan_addr >= 256) && track_size) begin
 						track_pos <= track_pos + 1'd1;
@@ -824,7 +837,7 @@ generate
 							16: track   <= scan_data[6:0];
 							17: side    <= scan_data[0];
 							21: sectors <= scan_data;
-							22: spt[(side ? (spt_size >> 1) : 8'd0) + track] <= sectors;
+							22: begin spt_we <= 1; spt_wa <= (side ? (spt_size >> 1) : 8'd0) + track; spt_wd <= sectors; end // karabas: was spt[...] <= sectors
 							default:
 								if((track_pos >= 24) && sectors) begin
 									case(track_pos[2:0])
