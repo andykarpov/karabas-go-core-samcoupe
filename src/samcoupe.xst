@@ -5,7 +5,7 @@ run
 -ofn samcoupe
 -ofmt NGC
 -p xc6slx25-2-ftg256
--top samcoupe_machine
+-top samcoupe_core
 -opt_mode Speed
 -opt_level 2
 -power NO

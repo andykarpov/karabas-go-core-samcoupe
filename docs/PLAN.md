@@ -82,6 +82,14 @@ XST (`-iobuf NO`, xc6slx25-2):
 ### Ф2. SID
 - Свободная реализация (CornN64, MIT) на порту D4, XST; не влезет — в беклог.
 
+**Итог Ф2 (2026-11-28, ветка f2-sid).**
+- Источник: [CornN64/C64-SID-on-a-FPGA](https://github.com/CornN64/C64-SID-on-a-FPGA) a499b1a (MIT, Walter Puccio): голоса — VHDL SID **Jan Derogee** (через Papilio C64SID; его условия, как их цитируют MEGA65 / ZPUino: «everyone may use it, when changes are made make them public … keeping it open source»), фильтр `Filter.vhd` — Walter Puccio (C)2016. Вариант hoglet67 / fpga64 из core-bbc не взят: его `sid_filters.vhd` — «(C) Alvaro Lopes, All Rights Reserved» без лицензии. SID нового C64_MiSTer — фильтр под CERN-OHL-S v2.
+- `src/rtl/sid/`: `sid_6581.vhd`, `sid_voice.vhd`, `Filter.vhd` (коммит импорта без изменений), правки `karabas:`: один клок + `ce` 1 МГц (голоса, фильтр), регистры пишутся на clk_sys (запись CPU в порт короче 1 мкс), без PWM-ЦАП `SDadc` — наружу `audio_data` (18 бит со знаком) и `active` (громкость ≠ 0, для `softmuter` машины).
+- `src/rtl/karabas/samcoupe_core.v` — машина + SID (`sid_wr` машины: порт D4, не в режиме 1, как в MiSTer). XST и симуляция собирают его; верхи плат будут ставить его.
+- XST `samcoupe_core`: **8 889 LUT (59 %)**, 3 999 FF, 25 RAMB16, **10 DSP48** (умножители фильтра). XST 34,6 МГц — путь через комбинационные умножители фильтра, а он работает на `ce` 1 МГц: в UCF Ф3 multicycle (96 тактов) для `sid/*`.
+- Симуляция: SID через `ghdl --synth --std=93c -fexplicit` (в VHDL-2008 `release` — ключевое слово). Тест **sid** (голос 1, треугольник Fn = 0x4189): 1000,9 Гц при расчётных 1000,0. `softmuter` MiSTer поднимает SID за 0,13–0,26 с (атт. −1 / мкс) — проверка вычитает этот тренд. Уровень SID тихий (p-p 1 848 против 5 397 у канала SAA) — подстроить на плате на слух.
+- `run_checks.sh` ~2 мин 50 с: mode4, mode3, io, fdc, sid — все PASS.
+
 ### Ф3. Верх Mini G
 - Клоки 96 МГц, память, видео 720 × 576, образы дисков, HID, OSD (скорость CPU, режим ZX, внешняя RAM, диски, сброс), звук, базовый набор платы.
 - Проверка на плате (спросить перед стендом).
