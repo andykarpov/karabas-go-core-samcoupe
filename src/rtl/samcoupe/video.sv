@@ -55,7 +55,7 @@ module video
 	// Misc. signals
 	input         hq2x,
 	input         scandoubler,
-	inout  [21:0] gamma_bus,
+	inout  [21:0] gamma_bus, // karabas: unused (was the video_mixer gamma)
 	input         soff,
 	output  [1:0] video_mode,
 	input   [1:0] mode3_hi,
@@ -200,16 +200,15 @@ wire I;
 wire [1:0] R, G, B;
 assign {G[1],R[1],B[1],I,G[0],R[0],B[0]} = soff ? 7'b0 : clut[index];
 
-video_mixer #(.LINE_LENGTH(768), .HALF_DEPTH(1), .GAMMA(1)) video_mixer
-(
-	.*,
-	.ce_pix(ce_6mp | (mode512 & ce_6mn)),
-	.HDMI_FREEZE(),
-	.freeze_sync(),
-	.R({R, R[1], I}),
-	.G({G, G[1], I}),
-	.B({B, B[1], I})
-);
+// karabas: no MiSTer video_mixer (scaler / gamma of the MiSTer framework): raw 15 kHz RGB, syncs and
+// pixel enable go to the board, which scales them.
+assign CE_PIXEL = ce_6mp | (mode512 & ce_6mn);
+assign VGA_R    = {R, R[1], I, R, R[1], I};
+assign VGA_G    = {G, G[1], I, G, G[1], I};
+assign VGA_B    = {B, B[1], I, B, B[1], I};
+assign VGA_HS   = HSync;
+assign VGA_VS   = VSync;
+assign VGA_DE   = ~(HBlank | VBlank);
 
 //////////////////////////////////////////////////////////////////////////
 

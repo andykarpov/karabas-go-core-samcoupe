@@ -262,7 +262,7 @@ begin
 			 else IntE_FF2 & IntE_FF1 & IStatus & DOR(127 downto 112) & DOR(47 downto 0) & DOR(63 downto 48) & DOR(111 downto 64) &
 						std_logic_vector(PC) & std_logic_vector(SP) & std_logic_vector(R) & I & Fp & Ap & F & ACC;
 
-	mcode : work.T80_MCode
+	mcode : entity work.T80_MCode -- karabas: "entity" for XST
 		generic map(
 			Mode   => Mode,
 			Flag_C => Flag_C,
@@ -330,7 +330,7 @@ begin
 			Write       => Write,
 			XYbit_undoc => XYbit_undoc);
 
-	alu : work.T80_ALU
+	alu : entity work.T80_ALU -- karabas: "entity" for XST
 		generic map(
 			Mode   => Mode,
 			Flag_C => Flag_C,
@@ -929,7 +929,7 @@ begin
 		end if;
 	end process;
 
-	Regs : work.T80_Reg
+	Regs : entity work.T80_Reg -- karabas: "entity" for XST
 		port map(
 			Clk => CLK_n,
 			CEN => ClkEn,

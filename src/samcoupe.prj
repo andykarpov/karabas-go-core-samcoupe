@@ -1,0 +1,6 @@
+vhdl work "rtl/samcoupe/T80/T80_Reg.vhd"
+vhdl work "rtl/samcoupe/T80/T80_MCode.vhd"
+vhdl work "rtl/samcoupe/T80/T80_ALU.vhd"
+vhdl work "rtl/samcoupe/T80/T80.vhd"
+vhdl work "rtl/samcoupe/T80/T80pa.vhd"
+verilog work "rtl/sv2v/samcoupe_machine.v"
