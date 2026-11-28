@@ -9,3 +9,10 @@ Left out: rtl/sid/ (Gideon Zweijtzer's SID: no use in other projects without his
 permission), rtl/sdram.sv, rtl/pll*, sys/, the Quartus files.
 upstream/samcoupe/: the MiSTer top SAMCoupe.sv (the machine lives there), SAMCoupe.sdc,
 sdram.sv, README.md: a reference, not built.
+
+https://github.com/CornN64/C64-SID-on-a-FPGA (Walter Puccio "CornN64", MIT), commit a499b1a 2022-06-10
+src/rtl/sid/: sid_6581.vhd, sid_voice.vhd, Filter.vhd, LICENSE of that commit, unchanged in their import
+commit (later edits marked "karabas:"). The SID voices are Jan Derogee's VHDL SID (via the Papilio
+Playground C64SID); his terms, as quoted by MEGA65 / ZPUino: "everyone may use it, when changes are made
+make them public for the benefit of all, keeping it open source". The filter (Filter.vhd) is Walter
+Puccio's (C)2016. Left out: SID_top.vhd, RS232v2.vhd, SDadc.vhd (his serial player and PWM DAC).
