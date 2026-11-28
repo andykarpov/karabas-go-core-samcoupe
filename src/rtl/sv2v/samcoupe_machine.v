@@ -1966,6 +1966,7 @@ module samcoupe_machine (
 	sd_buff_wr,
 	fdd_led,
 	ce_pix,
+	ce_12,
 	vga_r,
 	vga_g,
 	vga_b,
@@ -2029,6 +2030,7 @@ module samcoupe_machine (
 	input sd_buff_wr;
 	output wire fdd_led;
 	output wire ce_pix;
+	output wire ce_12;
 	output wire [7:0] vga_r;
 	output wire [7:0] vga_g;
 	output wire [7:0] vga_b;
@@ -2060,6 +2062,7 @@ module samcoupe_machine (
 	reg cpu_p;
 	reg cpu_n;
 	wire ce_cpu_p = cpu_en & cpu_p;
+	assign ce_12 = ce_6mp | ce_6mn;
 	wire ce_cpu_n = cpu_en & cpu_n;
 	reg [2:0] req_speed;
 	reg [2:0] cpu_speed = 0;

@@ -151,7 +151,15 @@ begin
            HPo      => HPF);   --filter out 2-comp
 
 	-- karabas: no SDadc (PWM DAC); the sample goes out, the board mixes it
-	audio_data <= vvolume(19 downto 2);
+	-- karabas: registered on ce (the volume multiplier stays a path inside the SID: multicycle in the ucf)
+	process(clk_1MHz)
+	begin
+		if rising_edge(clk_1MHz) then
+			if ce = '1' then
+				audio_data <= vvolume(19 downto 2);
+			end if;
+		end if;
+	end process;
 	active <= Filter_Mode_Vol(3) or Filter_Mode_Vol(2) or Filter_Mode_Vol(1) or Filter_Mode_Vol(0);
 	
 --	digital_to_analog: pwm_sddac

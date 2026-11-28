@@ -66,6 +66,7 @@ module samcoupe_machine
 
 	// video
 	output        ce_pix,
+	output        ce_12,         // karabas: ce_6mp | ce_6mn: every pixel of a 384-pixel line twice, of a 768 one once
 	output  [7:0] vga_r,
 	output  [7:0] vga_g,
 	output  [7:0] vga_b,
@@ -106,6 +107,7 @@ reg  cpu_p;
 reg  cpu_n;
 
 wire ce_cpu_p = cpu_en & cpu_p;
+assign ce_12 = ce_6mp | ce_6mn; // karabas
 wire ce_cpu_n = cpu_en & cpu_n;
 
 reg [2:0] req_speed, cpu_speed = 0;
