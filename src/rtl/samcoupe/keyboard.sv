@@ -64,10 +64,11 @@ assign key_data = ({8{addr[8]}}  | keys[0]) & ({8{addr[9]}}  | keys[1]) & ({8{ad
 wire anykey = &(keys[0] & keys[1] & keys[2] & keys[3] & keys[4] & keys[5] & keys[6] & keys[7] & keys[8]);
 wire shift = mod[0];
 
+reg old_reset = 0; // karabas: module scope (sv2v made its initial value a blocking assignment in the always)
 always @(posedge clk_sys) begin
 	reg auto_en;
 	reg old_anykey, old_auto;
-	reg old_reset = 0, old_sw;
+	reg old_sw; // karabas: old_reset moved out
 	reg mode;
 	reg old_stb;
 

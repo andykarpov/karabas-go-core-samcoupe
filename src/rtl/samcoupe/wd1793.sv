@@ -110,7 +110,7 @@ generate
 			.wren_b(wre & buff_wr & (addr == A_DATA) & ~scan_active),
 			.q_b(buff_dout)
 		);
-		reg buff_wr;
+		// karabas: reg buff_wr moved to the module scope (assigned outside this generate)
 	end else begin
 		assign buff_dout   = 0;
 		assign sd_buff_din = 0;
@@ -754,6 +754,8 @@ reg [10:0] edsk_size = 0;
 wire[10:0] edsk_next = ((edsk_addr + 1'd1) >= edsk_size) ? 11'd0 : edsk_addr + 1'd1;
 
 reg  [7:0] spt_size = 0;
+reg  [7:0] spt_addr; // karabas: was inside generate if(EDSK); XST / Verilator need it here
+reg        buff_wr;  // karabas: was inside generate if(RWMODE)
 
 generate
 	if(EDSK) begin
@@ -761,7 +763,7 @@ generate
 		reg [53:0] edsk[1992];
 		reg  [7:0] spt[166];
 
-		reg  [7:0] spt_addr;
+		// karabas: reg spt_addr moved to the module scope (assigned outside this generate)
 		always @(posedge clk_sys) begin
 			{edsk_track,edsk_side,edsk_trackf,edsk_sidef,edsk_sector,edsk_sizecode,edsk_offset} <= edsk[edsk_addr];
 			edsk_spt <= spt[spt_addr];
