@@ -19,7 +19,7 @@ Status: checked on Mini G (BASIC, the keyboard, disks: MGT and EDSK games and de
 - **The machine of the MiSTer core:** Z80 at 6 MHz with the original memory and video timings (contention), 512 KB of RAM + 4 MB of external RAM, the four screen modes, turbo 6 / 9.6 / 12 / 24 MHz, a speed mode for the ZX Spectrum programs.
 - **Disks:** two drives. Drive 1: MGT, IMG (+D layout) and EDSK (`.dsk`, up to 1 MB, basic copy protection only); drive 2: MGT and IMG. Writes go back to the image on the SD card (not yet checked on a board). A disk put into drive 1 at the stripes screen starts by itself (autostart); F9 at the stripes screen boots drive 1.
 - **Sound:** SAA1099 (stereo), the beeper, the SAM DAC on the printer port, a SID 6581 (a free implementation: the voices of Jan Derogee's VHDL SID and the filter of Walter Puccio, via [CornN64/C64-SID-on-a-FPGA](https://github.com/CornN64/C64-SID-on-a-FPGA); not the SID of the MiSTer core). The line input of the board (and its MIDI synth) is mixed in (Mini G, Mini).
-- **Video:** the picture line-doubled to 768 x 624 at 50 Hz (31.25 kHz), centred, with the border.
+- **Video:** the picture line-doubled to 1536 x 624 at 50 Hz (31.25 kHz, pixel clock 48 MHz), centred, with the border.
 - **Input:** the USB keyboard, the USB mouse (the SAM mouse), USB pads as the SAM / Sinclair and Kempston joysticks.
 - **The board:** the tape input and output (the EAR / MIC of the SAM) with a tape monitor in the OSD, MIDI OUT (port FD), the level meters of the front panel.
 

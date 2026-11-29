@@ -10,8 +10,9 @@
 
  Clocks (samcoupe_clocks, one PLL, phase aligned): clk_sys 96 MHz (the machine with its enables as on
  MiSTer, the SDRAM, the line buffer writes, the audio, the DAC, MIDI), clk_bus 48 MHz (kg_mcu2: it does not
- meet 96 MHz; the mounter bridge, the HID formats, the OSD writes, the peaks), clk_pix 24 MHz (the doubled
- picture, the OSD, HDMI, the ADC), clk_hdmi / clk_hdmi_n 120 MHz (the serialiser), clk_8 (FT_CLK_OUT).
+ meet 96 MHz; the mounter bridge, the HID formats, the OSD writes, the peaks), clk_pix = clk_bus 48 MHz (the
+ doubled picture, the OSD, HDMI), clk_adc 24 MHz (the ADC), clk_hdmi / clk_hdmi_n 240 MHz (the serialiser),
+ clk_8 (FT_CLK_OUT).
 
  Memory: the 512 KB of the SAM and the 4 MB of the external RAM in the SDRAM (samcoupe_sdram = the sdram.sv
  of upstream: a CPU byte port, two video word reads, CAS 2 at 96 MHz). The ROM 3.0 is in block RAM (the .kg
@@ -21,9 +22,10 @@
  kg_mcu2 (samcoupe_sd_sdc: slots 0 and 1). The layout of an .IMG (+D: side-track-sector) is an OSD item
  (the mounter does not give the file extension).
 
- Video: the 15.625 kHz picture of the ASIC line-doubled by samcoupe_video_out with its own timing: 768 x 624
- at 24 MHz (31.25 kHz, 50.08 Hz): 2 clocks a 6 MHz pixel, 1 a pixel of the 512-pixel mode; de a window of
- H_DE_W x V_DE_H; the OSD of link v2 over it, HDMI with audio. Syncs negative.
+ Video: the 15.625 kHz picture of the ASIC line-doubled by samcoupe_video_out with its own timing: 1536 x 624
+ at 48 MHz (31.25 kHz, 50.08 Hz): 4 clocks a 6 MHz pixel, 2 a pixel of the 512-pixel mode; de a window of
+ H_DE_W x V_DE_H; the OSD of link v2 over it, HDMI with audio. Syncs negative. (Until 2026-11-29 768 x 624 at
+ 24 MHz: under the 25 MHz minimum of TMDS, the sinks lost the picture every 5..10 s with HDMI audio.)
 
  Audio: the machine (SAA1099, beeper, SAM DAC on the LPT, SID) + the tape monitor + the ADC (line in),
  to the PCM5102 and HDMI (48 kHz); the peaks of the mix to the MCU. Tape: TAPE_IN -> port FE bit 6,
@@ -124,11 +126,12 @@ module karabas_mini_top (
 // the de window of the doubled picture (samcoupe_video_out: clk_pix clocks from the rising edge of the
 // hsync of the ASIC, output lines from the line after its vsync). The ASIC shows 328 pixels of 6 MHz
 // (hc 100..427 of 384, hsync from hc 51): 656 clocks from clock 98; the window cuts 8 pixels a side.
+// (The clocks here are of 24 MHz = 2 a 6 MHz pixel; at 48 MHz the window and the sync are twice as long.)
 // On the board (26112901, H_DE_X 114) the left border was 8 clocks thinner than the right (56 / 72 of the
 // window): the window starts 8 clocks earlier (the left border = paper start - H_DE_X): 64 / 64.
 // Lines: vblank 226..273, vsync 240: 264 picture lines from output line 2 * 33, in the middle of 576.
-localparam H_DE_X = 106;
-localparam H_DE_W = 640;
+localparam H_DE_X = 2 * 106;
+localparam H_DE_W = 2 * 640;
 localparam V_DE_Y = 42;
 localparam V_DE_H = 576;
 
@@ -165,11 +168,12 @@ assign FLASH_HOLD_N = 1'b1;
 
 // ------------------------------------------------------------------ clocks
 
-wire clk_sys, clk_pix, clk_hdmi, clk_hdmi_n, clk_8, clk_bus, pll_locked;
+wire clk_sys, clk_pix, clk_adc, clk_hdmi, clk_hdmi_n, clk_8, clk_bus, pll_locked;
 samcoupe_clocks clocks (
 	.clk_in(CLK_50MHZ),
 	.clk_sys(clk_sys),
 	.clk_pix(clk_pix),
+	.clk_adc(clk_adc),
 	.clk_hdmi(clk_hdmi),
 	.clk_hdmi_n(clk_hdmi_n),
 	.clk_8(clk_8),
@@ -178,9 +182,10 @@ samcoupe_clocks clocks (
 );
 (* KEEP = "TRUE" *) wire areset_async = ~pll_locked;
 // the reset in each clock: synchronised (the ucf takes the path into the first stage out of the timing)
-wire areset, areset_pix, areset_bus;
+wire areset, areset_pix, areset_adc, areset_bus;
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset (.clk(clk_sys), .d(areset_async), .q(areset));
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_pix (.clk(clk_pix), .d(areset_async), .q(areset_pix));
+kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_adc (.clk(clk_adc), .d(areset_async), .q(areset_adc));
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_bus (.clk(clk_bus), .d(areset_async), .q(areset_bus));
 
 // the clock of the FT812
@@ -516,7 +521,8 @@ kg_midi_tx #(.CLK_HZ(96000000), .BAUD(31250), .AW(6)) midi (
 
 wire [23:0] vid_rgb;
 wire vid_hs_o, vid_vs_o, vid_de;
-samcoupe_video_out #(.H_DE_X(H_DE_X), .H_DE_W(H_DE_W), .V_DE_Y(V_DE_Y), .V_DE_H(V_DE_H), .H_TOTAL(768)) video_out (
+samcoupe_video_out #(.H_DE_X(H_DE_X), .H_DE_W(H_DE_W), .V_DE_Y(V_DE_Y), .V_DE_H(V_DE_H), .H_TOTAL(1536), .H_SYNC(128),
+	.PIX_X2(1)) video_out (
 	.clk_sys(clk_sys),
 	.vid_ce(ce_12),
 	.vid_r(vga_r),
@@ -562,13 +568,13 @@ kg_tape_monitor #(.CLK_HZ(96000000), .HOLD_US(37000), .LEVEL_IN(4096), .LEVEL_OU
 	.clk(clk_sys), .mode(tape_mon), .tape_in(tape_in_s[1]), .tape_out(tape_out), .in_on(), .out_on(),
 	.sample(tape_mon_sample));
 
-// the ADC (PCM1808: the line in and the MIDI synth of the board): i2s_transceiver is the master on clk_pix:
+// the ADC (PCM1808: the line in and the MIDI synth of the board): i2s_transceiver is the master on clk_adc:
 // SCKI = ADC_CLK = 24 MHz, BCK = 3 MHz, LRCK = BCK / 64 (46.875 kHz, SCKI = 512 fs), 24 bits; half of the
-// scale into the mix (clk_pix and clk_sys are phase aligned: the samples are taken into clk_sys directly)
+// scale into the mix (clk_adc and clk_sys are phase aligned: the samples are taken into clk_sys directly)
 wire [23:0] adc_l, adc_r;
 i2s_transceiver #(.mclk_sclk_ratio(8), .sclk_ws_ratio(64), .d_width(24)) adc (
-	.reset_n(~areset_pix),
-	.mclk(clk_pix),
+	.reset_n(~areset_adc),
+	.mclk(clk_adc),
 	.sclk(ADC_BCK),
 	.ws(ADC_LRCK),
 	.sd_tx(),
@@ -578,7 +584,7 @@ i2s_transceiver #(.mclk_sclk_ratio(8), .sclk_ws_ratio(64), .d_width(24)) adc (
 	.l_data_rx(adc_l),
 	.r_data_rx(adc_r)
 );
-ODDR2 oddr_adc (.Q(ADC_CLK), .C0(clk_pix), .C1(~clk_pix), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));
+ODDR2 oddr_adc (.Q(ADC_CLK), .C0(clk_adc), .C1(~clk_adc), .CE(1'b1), .D0(1'b1), .D1(1'b0), .R(1'b0), .S(1'b0));
 reg [15:0] adc_mix_l = 16'd0, adc_mix_r = 16'd0;
 always @(posedge clk_sys) begin
 	adc_mix_l <= {adc_l[23], adc_l[23:9]};
@@ -607,21 +613,21 @@ audio_peaks #(.PERIOD_BITS(19)) peaks (.clk(clk_bus), .audio_l(out_l), .audio_r(
 kg_sigma_delta_dac dac_l (.clk(clk_sys), .reset(areset), .din({ ~out_l[15], out_l[14:0] }), .dout(AUDIO_L));
 kg_sigma_delta_dac dac_r (.clk(clk_sys), .reset(areset), .din({ ~out_r[15], out_r[14:0] }), .dout(AUDIO_R));
 
-// 48 kHz for hdmi_tx on clk_pix: a sample every 500 clocks of 24 MHz (exact); out_l / out_r change on
+// 48 kHz for hdmi_tx on clk_pix: a sample every 1000 clocks of 48 MHz (exact); out_l / out_r change on
 // clk_sys, phase aligned with clk_pix: taken directly
-reg [8:0] aud_cnt = 9'd0;
+reg [9:0] aud_cnt = 10'd0;
 reg aud_stb = 1'b0;
 reg [23:0] hdmi_l = 24'd0, hdmi_r = 24'd0;
 always @(posedge clk_pix) begin
 	aud_stb <= 1'b0;
-	if (aud_cnt == 9'd499) begin
-		aud_cnt <= 9'd0;
+	if (aud_cnt == 10'd999) begin
+		aud_cnt <= 10'd0;
 		aud_stb <= 1'b1;
 		hdmi_l <= { out_l, 8'd0 };
 		hdmi_r <= { out_r, 8'd0 };
 	end
 	else
-		aud_cnt <= aud_cnt + 9'd1;
+		aud_cnt <= aud_cnt + 10'd1;
 end
 
 // ------------------------------------------------------------------ HDMI

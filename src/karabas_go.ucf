@@ -222,21 +222,20 @@ NET "FLASH_HOLD_N"  LOC="P12"  | IOSTANDARD = LVCMOS33; # CONF_IO3
 # Timing constraints (karabas_go_top.v, samcoupe_clocks.v): DCM_CLKGEN 48 MHz -> PLL (VCO 960 MHz), its
 # PERIOD derived onto the outputs (all phase aligned, the paths between them are timed):
 #   clk_sys    (/10, 96 MHz): the machine, the SDRAM, the MCU link, the line buffer writes, the audio
-#   clk_pix    (/40, 24 MHz): the doubled picture 768 x 624, the OSD, HDMI, the ADC
 #   clk_8      (/120, 8 MHz): FT_CLK_OUT only (an ODDR2)
-#   clk_bus    (/20, 48 MHz): kg_mcu2, the mounter bridge, the HID formats, the OSD writes, the peaks
+#   clk_bus    (/20, 48 MHz): kg_mcu2, the mounter bridge, the HID formats, the OSD writes, the peaks; also
+#              clk_pix: the doubled picture 1536 x 624, the OSD, HDMI
 # ------------------------------------------------------------------------------------------------------------
 NET "CLK_50MHZ" TNM_NET = "CLK_50MHZ";
 TIMESPEC "TS_CLK_50MHZ" = PERIOD "CLK_50MHZ" 20 ns HIGH 50%;
 NET "clk_sys" TNM_NET = "TG_CLK_SYS";
-NET "clk_pix" TNM_NET = "TG_CLK_PIX";
 NET "clk_bus" TNM_NET = "TG_CLK_BUS";
 # MCU_SCK is not related to CLK_50MHZ: kg_mcu2 crosses with its handshake, the paths are bounded here.
 NET "MCU_SCK" TNM_NET = "TG_CLK_MCU";
 TIMESPEC "TS_CLK_MCU" = PERIOD "TG_CLK_MCU" 32 MHz;
 TIMESPEC "TS_MCU_TO_BUS" = FROM "TG_CLK_MCU" TO "TG_CLK_BUS" 25 ns DATAPATHONLY;
 TIMESPEC "TS_BUS_TO_MCU" = FROM "TG_CLK_BUS" TO "TG_CLK_MCU" 25 ns DATAPATHONLY;
-# zhdmi takes its words from clk_pix registers into the x5 clock (the serialiser of hdmi_tx)
+# zhdmi takes its words from clk_pix (= clk_bus) registers into the x5 clock (the serialiser of hdmi_tx)
 # the reset (kg_sync in clk_sys and clk_pix): the locked flag of the PLL is asynchronous to them
 NET "areset_async" TIG;
 
