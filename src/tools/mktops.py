@@ -263,8 +263,10 @@ def go(s):
     s = sub(s, "	.MCU_SPI_FT_SS(MCU_IO[3]),\n	.MCU_SPI_SD2_SS(MCU_IO[2]),\n",
             "	.MCU_SPI_FT_SS(MCU_SPI_FT_CS_N),\n	.MCU_SPI_SD2_SS(MCU_SPI_SD2_CS_N),\n", "MCU SS")
     s = sub(s, "	.lrck(DAC_WS)\n", "	.lrck(DAC_LRCK)\n", "DAC_LRCK")
-    s = sub(s, " picture, the OSD, HDMI, the ADC), clk_hdmi / clk_hdmi_n 120 MHz (the serialiser), clk_8 (FT_CLK_OUT).\n",
-            " picture, the OSD, VGA with V_CLK; clk_hdmi / clk_hdmi_n and clk_8 are not used on Go).\n", "clocks")
+    s = sub(s, " doubled picture, the OSD, HDMI), clk_adc 24 MHz (the ADC), clk_hdmi / clk_hdmi_n 240 MHz (the serialiser),\n"
+               " clk_8 (FT_CLK_OUT).\n",
+            " doubled picture, the OSD, VGA with V_CLK; clk_adc, clk_hdmi / clk_hdmi_n and clk_8 are not used on Go).\n",
+            "clocks")
     s = sub(s, "// FLASH_CS_N (T3) is the SDRAM /CS of Mini G2 (rev G: tied low on the board): always selected\n"
                "assign FLASH_CS_N = 1'b0;\n",
             "// the SDRAM /CS is hard wired on Go; FLASH_CS_N is the flash chip: deselected\n"
@@ -301,9 +303,10 @@ def ucf(board):
     timing = g[g.index(MARK):]
     timing = sub(timing, "karabas_minig_top.v", "karabas_%s_top.v" % board, "ucf top")
     if board == "go":
-        # no HDMI on Go
+        # no HDMI and no ADC on Go
         timing = "".join(l for l in timing.splitlines(True)
-                         if "clk_hdmi" not in l and "TG_CLK_HDMI" not in l and "AG_TMDS" not in l)
+                         if "clk_hdmi" not in l and "TG_CLK_HDMI" not in l and "AG_TMDS" not in l
+                         and "clk_adc" not in l)
     path = os.path.join(SRC, "karabas_%s.ucf" % board)
     pins = open(path).read()
     pins = pins[:pins.index(MARK)] if MARK in pins else pins.rstrip("\n") + "\n\n"

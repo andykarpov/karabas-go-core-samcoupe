@@ -1,7 +1,7 @@
 {
     "id": "samcoupe",
     "name": "SAM Coupe",
-    "build": "26112907",
+    "build": "26112908",
     "visible": true,
     "type": "osd",
     "order": 46,
@@ -11,17 +11,17 @@
     "boards": {
         "go": {
             "link": 2,
-            "build": "26112907",
+            "build": "26112908",
             "bitstream": "karabas_go.bin"
         },
         "mini": {
             "link": 2,
-            "build": "26112907",
+            "build": "26112908",
             "bitstream": "karabas_mini.bin"
         },
         "minig": {
             "link": 2,
-            "build": "26112907",
+            "build": "26112908",
             "bitstream": "karabas_minig.bin"
         }
     },

@@ -5,7 +5,8 @@
 
  The 15.625 kHz picture of the SAM ASIC (vid_* at vid_ce = ce_12 of the machine: 768 samples a line,
  every 6 MHz pixel twice, every pixel of the 512-pixel mode once; 312 lines) as a line-doubled picture
- with its own timing: H_TOTAL x 624 on clk_pix (768 at 24 MHz: 31.25 kHz, 50.08 Hz), syncs and de
+ with its own timing: H_TOTAL x 624 on clk_pix (768 at 24 MHz or, with PIX_X2, 1536 at 48 MHz: each sample
+ two clocks; 31.25 kHz, 50.08 Hz), syncs and de
  ALWAYS present (also while the machine is held in reset: the boards' monitors and the OSD need them).
 
  Input (clk_sys): each line of the Gate Array goes into one of two line buffers (18-bit colour, black
@@ -25,7 +26,8 @@ module samcoupe_video_out #(
 	parameter H_SYNC = 64,
 	parameter V_DE_Y = 45,
 	parameter V_DE_H = 576,
-	parameter V_TOTAL = 624
+	parameter V_TOTAL = 624,
+	parameter PIX_X2 = 0         // 1: each sample of the line buffer two clk_pix clocks (H_TOTAL 1536)
 ) (
 	input wire clk_sys,
 	input wire vid_ce,
@@ -124,7 +126,7 @@ always @(posedge clk_pix) begin
 	end
 	else
 		hc <= hc + 11'd1;
-	raddr <= { rd_line, hc[9:0] };
+	raddr <= { rd_line, PIX_X2 ? hc[10:1] : hc[9:0] };
 end
 
 // the word of raddr comes a clock after it: the pixel and its position 2 clocks after hc

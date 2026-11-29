@@ -8,18 +8,21 @@
    as core-bbc) -> BUFG -> PLL x20, VCO 960 MHz:
      clk_sys    /10   96 MHz: the machine (clk_sys of MiSTer), the SDRAM, the MIDI UART, the line buffer
                       writes, the DAC, the audio
-     clk_pix    /40   24 MHz: the doubled picture (768 clocks a line = 2 x 384 pixels of 6 MHz), the OSD,
-                      HDMI, the ADC (PCM1808 SCKI)
-     clk_hdmi   /8   120 MHz and clk_hdmi_n (180 degrees): the TMDS serialiser (5 x clk_pix)
+     clk_adc    /40   24 MHz: the ADC (PCM1808 SCKI, its I2S master)
+     clk_hdmi   /4   240 MHz and clk_hdmi_n (180 degrees): the TMDS serialiser (5 x clk_pix)
      clk_8      /120   8 MHz: FT_CLK_OUT
      clk_bus    /20   48 MHz: the MCU link (kg_mcu2 does not meet 96 MHz), the file mounter bridge, the HID
                       formats, the OSD writes, the audio peaks (synchronous with clk_sys, 1:2)
+     clk_pix    = clk_bus, 48 MHz: the doubled picture (1536 clocks a line = 4 x 384 pixels of 6 MHz), the
+                      OSD, HDMI. karabas 2026-11-29: was /40 = 24 MHz, under the 25 MHz minimum of TMDS: with
+                      HDMI audio the sinks lost the picture for ~1 s every 5..10 s (DVI only was fine).
  locked: the DCM and the PLL.
 */
 module samcoupe_clocks (
 	input wire clk_in,
 	output wire clk_sys,
 	output wire clk_pix,
+	output wire clk_adc,
 	output wire clk_hdmi,
 	output wire clk_hdmi_n,
 	output wire clk_8,
@@ -64,8 +67,8 @@ kg_pll #(
 	.CLKFBOUT_MULT(20),
 	.CLKOUT0_DIVIDE(10),
 	.CLKOUT1_DIVIDE(40),
-	.CLKOUT2_DIVIDE(8),
-	.CLKOUT3_DIVIDE(8),
+	.CLKOUT2_DIVIDE(4),
+	.CLKOUT3_DIVIDE(4),
 	.CLKOUT3_PHASE(180.0),
 	.CLKOUT4_DIVIDE(120),
 	.CLKOUT5_DIVIDE(20),
@@ -79,7 +82,8 @@ kg_pll #(
 );
 
 assign clk_sys = pll_clk[0];
-assign clk_pix = pll_clk[1];
+assign clk_adc = pll_clk[1];
+assign clk_pix = pll_clk[5];
 assign clk_hdmi = pll_clk[2];
 assign clk_hdmi_n = pll_clk[3];
 assign clk_8 = pll_clk[4];

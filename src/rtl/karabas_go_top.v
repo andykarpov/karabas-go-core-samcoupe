@@ -12,8 +12,8 @@
 
  Clocks (samcoupe_clocks, one PLL, phase aligned): clk_sys 96 MHz (the machine with its enables as on
  MiSTer, the SDRAM, the line buffer writes, the audio, the DAC, MIDI), clk_bus 48 MHz (kg_mcu2: it does not
- meet 96 MHz; the mounter bridge, the HID formats, the OSD writes, the peaks), clk_pix 24 MHz (the doubled
- picture, the OSD, VGA with V_CLK; clk_hdmi / clk_hdmi_n and clk_8 are not used on Go).
+ meet 96 MHz; the mounter bridge, the HID formats, the OSD writes, the peaks), clk_pix = clk_bus 48 MHz (the
+ doubled picture, the OSD, VGA with V_CLK; clk_adc, clk_hdmi / clk_hdmi_n and clk_8 are not used on Go).
 
  Memory: the 512 KB of the SAM and the 4 MB of the external RAM in the SDRAM (samcoupe_sdram = the sdram.sv
  of upstream: a CPU byte port, two video word reads, CAS 2 at 96 MHz). The ROM 3.0 is in block RAM (the .kg
@@ -23,9 +23,10 @@
  kg_mcu2 (samcoupe_sd_sdc: slots 0 and 1). The layout of an .IMG (+D: side-track-sector) is an OSD item
  (the mounter does not give the file extension).
 
- Video: the 15.625 kHz picture of the ASIC line-doubled by samcoupe_video_out with its own timing: 768 x 624
- at 24 MHz (31.25 kHz, 50.08 Hz): 2 clocks a 6 MHz pixel, 1 a pixel of the 512-pixel mode; de a window of
- H_DE_W x V_DE_H; the OSD of link v2 over it, HDMI with audio. Syncs negative.
+ Video: the 15.625 kHz picture of the ASIC line-doubled by samcoupe_video_out with its own timing: 1536 x 624
+ at 48 MHz (31.25 kHz, 50.08 Hz): 4 clocks a 6 MHz pixel, 2 a pixel of the 512-pixel mode; de a window of
+ H_DE_W x V_DE_H; the OSD of link v2 over it, HDMI with audio. Syncs negative. (Until 2026-11-29 768 x 624 at
+ 24 MHz: under the 25 MHz minimum of TMDS, the sinks lost the picture every 5..10 s with HDMI audio.)
 
  Audio: the machine (SAA1099, beeper, SAM DAC on the LPT, SID) + the tape monitor + the ADC (line in),
  to the PCM5102 and HDMI (48 kHz); the peaks of the mix to the MCU. Tape: TAPE_IN -> port FE bit 6,
@@ -131,11 +132,12 @@ module karabas_go_top (
 // the de window of the doubled picture (samcoupe_video_out: clk_pix clocks from the rising edge of the
 // hsync of the ASIC, output lines from the line after its vsync). The ASIC shows 328 pixels of 6 MHz
 // (hc 100..427 of 384, hsync from hc 51): 656 clocks from clock 98; the window cuts 8 pixels a side.
+// (The clocks here are of 24 MHz = 2 a 6 MHz pixel; at 48 MHz the window and the sync are twice as long.)
 // On the board (26112901, H_DE_X 114) the left border was 8 clocks thinner than the right (56 / 72 of the
 // window): the window starts 8 clocks earlier (the left border = paper start - H_DE_X): 64 / 64.
 // Lines: vblank 226..273, vsync 240: 264 picture lines from output line 2 * 33, in the middle of 576.
-localparam H_DE_X = 106;
-localparam H_DE_W = 640;
+localparam H_DE_X = 2 * 106;
+localparam H_DE_W = 2 * 640;
 localparam V_DE_Y = 42;
 localparam V_DE_H = 576;
 
@@ -183,11 +185,12 @@ assign FLASH_HOLD_N = 1'b1;
 
 // ------------------------------------------------------------------ clocks
 
-wire clk_sys, clk_pix, clk_hdmi, clk_hdmi_n, clk_8, clk_bus, pll_locked;
+wire clk_sys, clk_pix, clk_adc, clk_hdmi, clk_hdmi_n, clk_8, clk_bus, pll_locked;
 samcoupe_clocks clocks (
 	.clk_in(CLK_50MHZ),
 	.clk_sys(clk_sys),
 	.clk_pix(clk_pix),
+	.clk_adc(clk_adc),
 	.clk_hdmi(clk_hdmi),
 	.clk_hdmi_n(clk_hdmi_n),
 	.clk_8(clk_8),
@@ -196,9 +199,10 @@ samcoupe_clocks clocks (
 );
 (* KEEP = "TRUE" *) wire areset_async = ~pll_locked;
 // the reset in each clock: synchronised (the ucf takes the path into the first stage out of the timing)
-wire areset, areset_pix, areset_bus;
+wire areset, areset_pix, areset_adc, areset_bus;
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset (.clk(clk_sys), .d(areset_async), .q(areset));
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_pix (.clk(clk_pix), .d(areset_async), .q(areset_pix));
+kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_adc (.clk(clk_adc), .d(areset_async), .q(areset_adc));
 kg_sync #(.W(1), .STAGES(2), .INIT(1'b1)) sync_areset_bus (.clk(clk_bus), .d(areset_async), .q(areset_bus));
 
 // the pixel clock of the VGA DAC: clk_pix inverted (the DAC takes the pixel at the rising edge of V_CLK,
@@ -535,7 +539,8 @@ kg_midi_tx #(.CLK_HZ(96000000), .BAUD(31250), .AW(6)) midi (
 
 wire [23:0] vid_rgb;
 wire vid_hs_o, vid_vs_o, vid_de;
-samcoupe_video_out #(.H_DE_X(H_DE_X), .H_DE_W(H_DE_W), .V_DE_Y(V_DE_Y), .V_DE_H(V_DE_H), .H_TOTAL(768)) video_out (
+samcoupe_video_out #(.H_DE_X(H_DE_X), .H_DE_W(H_DE_W), .V_DE_Y(V_DE_Y), .V_DE_H(V_DE_H), .H_TOTAL(1536), .H_SYNC(128),
+	.PIX_X2(1)) video_out (
 	.clk_sys(clk_sys),
 	.vid_ce(ce_12),
 	.vid_r(vga_r),
