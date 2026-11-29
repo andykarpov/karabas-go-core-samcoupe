@@ -660,7 +660,11 @@ hdmi_tx #(.SAMPLE_FREQ(48000)) hdmi (
 // ------------------------------------------------------------------ debug
 
 // DEBUG_ADDR: { fdd_led, video_mode, 10'd0, cpu speed }
-assign dbg_addr = { fdd_led, video_mode, 10'd0, sw_cpu_speed };
+// registered on clk_sys (fdd_led is combinational from the CPU address)
+reg [15:0] dbg_addr_r = 16'd0;
+always @(posedge clk_sys)
+	dbg_addr_r <= { fdd_led, video_mode, 10'd0, sw_cpu_speed };
+assign dbg_addr = dbg_addr_r;
 always @(posedge clk_bus)
 	dbg_data <= out_l;
 

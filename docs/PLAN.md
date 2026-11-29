@@ -101,3 +101,5 @@ XST (`-iobuf NO`, xc6slx25-2):
 
 ### Ф4. Go / Mini, README, релиз
 - `mktops.py`, сборка всех плат, README en / ru, релиз через karabas-go (спросить про публичность).
+
+**Итог Ф4 (2026-11-29, ветка f4-boards, сборка 26112907):** `src/tools/mktops.py` (по образцу core-sms: пины Mini / Go те же) делает верхи и ucf Go / Mini из Mini G. Go: VGA с V_CLK (clk_pix инверсный), без АЦП, без HDMI. Mini: сигма-дельта на AUDIO_L / R. LUT: Mini G 9 103 (60 %), Mini 9 069 (60 %), Go 7 668 (51 %), все ограничения выполнены. Для Go понадобились multicycle 2 от `hmpr` / `lmpr` / `brdr` (как в SDC MiSTer) и регистр на DEBUG_ADDR (`fdd_led` комбинационный из адреса CPU). Mini G 26112907 проверена на плате (SAM Demo с MGT); Go и Mini на платах не запускались. README.md / README.ru.md. Репозиторий публичный (решение пользователя 2026-11-29).
