@@ -29,9 +29,29 @@ Not done: EDSK on drive 2, the SID 8580, save states.
 
 1. Copy `samcoupe.kg` (one file for Go, Mini and Mini G) to the root of the SD card.
 2. Put your disk images in `/samcoupe` on the SD card.
-3. Choose SAM Coupe in the core menu. Open the OSD (**Menu**), choose an image for Disk 1 (**Menu+F1**): at the stripes screen it starts by itself, or press F9. The images stay mounted for the next start of the core.
+3. Choose SAM Coupe in the core menu: the SAM starts with its stripes screen (MILES GORDON TECHNOLOGY, SAM Coupé 512K).
 
 "Menu" is the Windows key of the keyboard.
+
+## Running a disk
+
+1. At the stripes screen press **Menu+F1** (or open the OSD with **Menu** and choose **Disk 1**) and pick an image from `/samcoupe`.
+2. The disk starts by itself: the core presses **F9** (BOOT) for you when the image is in the drive. If nothing happens (you pressed a key before, or the machine is in BASIC), press **F12** (reset) and then **F9** at the stripes screen.
+3. BOOT loads the DOS from the disk and runs its auto-start program (the menu of the game or demo).
+
+The image stays in the drive: the next time you start the core it is mounted again, so just press **F9** at the stripes screen.
+
+**From BASIC** (the stripes screen, then any key other than F9): type `BOOT` and Enter. Once the DOS is loaded: `DIR` lists the disk, `LOAD "name"` or `LOAD 3` (the file number in the list) loads and runs a program.
+
+**Another disk:** choose it with **Menu+F1** and press **F12**, then **F9**. A game on two disks asks for the second one: put it into Disk 1 too (Menu+F1) and press a key, or into **Disk 2** (Menu+F2) if the game reads drive 2.
+
+**Which files:**
+
+- `.mgt` (819200 bytes): a SAM disk, the usual format.
+- `.dsk`: either a raw SAM disk (the same as `.mgt`) or an EDSK (Extended DSK, copy-protected disks); drive 1 only.
+- `.img`: a raw disk in the +D track order; set **Disk layout** to **+D IMG** for these (back to **MGT** for the others).
+- A disk without the DOS on it (a data disk) cannot be booted: boot a disk with the DOS first, then `DIR` / `LOAD` the data disk.
+- If a game does not start, try **CPU speed: Normal** and a reset.
 
 ## OSD menu
 
